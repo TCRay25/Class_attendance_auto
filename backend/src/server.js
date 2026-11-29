@@ -10,7 +10,8 @@ const {
 } = require('./utils/security');
 const attendanceService = require('./services/attendanceService');
 
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
+const HOST = process.env.HOST || '0.0.0.0';
 
 function sendJson(res, statusCode, data) {
   res.writeHead(statusCode, {
@@ -581,10 +582,10 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-function startServer(port = PORT) {
+function startServer(port = PORT, host = HOST) {
   return new Promise(resolve => {
-    server.listen(port, () => {
-      console.log(`GSTU Smart Attendance API running on http://localhost:${port}`);
+    server.listen(port, host, () => {
+      console.log(`GSTU Smart Attendance API running on http://${host}:${port}`);
       resolve(server);
     });
   });

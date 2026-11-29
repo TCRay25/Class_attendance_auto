@@ -1,0 +1,13 @@
+{
+  "name": "gstu-attendance",
+  "version": "1.0.0",
+  "description": "GSTU Smart Attendance System",
+  "main": "backend/server.js",
+  "scripts": {
+    "start": "node backend/server.js",
+    "test": "cd backend && npm test"
+  },
+  "keywords": ["attendance", "gstu"],
+  "author": "",
+  "license": "ISC"
+}

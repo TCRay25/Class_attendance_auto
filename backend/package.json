@@ -1,14 +1,17 @@
 {
-  "name": "backend",
+  "name": "gstu-attendance-backend",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "GSTU Smart Attendance Backend API",
+  "main": "server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-     "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test test/backend.test.js"
   },
-  "keywords": [],
+  "keywords": ["attendance", "gstu", "proximity", "totp", "ble"],
   "author": "",
   "license": "ISC",
-  "type": "commonjs"
+  "type": "commonjs",
+  "engines": {
+    "node": ">=18.0.0"
+  }
 }
