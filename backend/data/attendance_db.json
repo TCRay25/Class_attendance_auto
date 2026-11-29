@@ -1,0 +1,605 @@
+{
+  "users": [
+    {
+      "id": "user-teacher-001",
+      "email": "teacher@gstu.edu.bd",
+      "student_teacher_id": "T-101",
+      "full_name": "Dr. Anisur Rahman",
+      "role": "TEACHER",
+      "password_hash": "c693890f3ad091e959672bdddce913a021736d250e9166e8a6cf322eeed3dbb2",
+      "password_salt": "gstu_default_salt",
+      "created_at": "2026-11-29T06:28:48.378Z"
+    },
+    {
+      "id": "user-student-001",
+      "email": "student1@gstu.edu.bd",
+      "student_teacher_id": "202101",
+      "full_name": "Shakil Ahmed",
+      "role": "STUDENT",
+      "password_hash": "c693890f3ad091e959672bdddce913a021736d250e9166e8a6cf322eeed3dbb2",
+      "password_salt": "gstu_default_salt",
+      "created_at": "2026-11-29T06:28:48.390Z"
+    },
+    {
+      "id": "user-student-002",
+      "email": "student2@gstu.edu.bd",
+      "student_teacher_id": "202102",
+      "full_name": "Fatema Akter",
+      "role": "STUDENT",
+      "password_hash": "c693890f3ad091e959672bdddce913a021736d250e9166e8a6cf322eeed3dbb2",
+      "password_salt": "gstu_default_salt",
+      "created_at": "2026-11-29T06:28:48.390Z"
+    },
+    {
+      "id": "user-student-003",
+      "email": "student3@gstu.edu.bd",
+      "student_teacher_id": "202103",
+      "full_name": "Tanvir Hasan",
+      "role": "STUDENT",
+      "password_hash": "c693890f3ad091e959672bdddce913a021736d250e9166e8a6cf322eeed3dbb2",
+      "password_salt": "gstu_default_salt",
+      "created_at": "2026-11-29T06:28:48.390Z"
+    },
+    {
+      "id": "user-admin-001",
+      "email": "admin@gstu.edu.bd",
+      "student_teacher_id": "A-001",
+      "full_name": "Department Admin",
+      "role": "ADMIN",
+      "password_hash": "c693890f3ad091e959672bdddce913a021736d250e9166e8a6cf322eeed3dbb2",
+      "password_salt": "gstu_default_salt",
+      "created_at": "2026-11-29T06:28:48.390Z"
+    }
+  ],
+  "devices": [
+    {
+      "id": "dev-001",
+      "user_id": "user-student-001",
+      "device_uuid": "device-shakil-uuid-001",
+      "public_key": "pubkey_shakil_ed25519_sample",
+      "platform": "ANDROID",
+      "os_version": "Android 14",
+      "is_active": true,
+      "bound_at": "2026-11-29T06:28:48.390Z"
+    },
+    {
+      "id": "dev-002",
+      "user_id": "user-student-002",
+      "device_uuid": "device-fatema-uuid-002",
+      "public_key": "pubkey_fatema_ed25519_sample",
+      "platform": "IOS",
+      "os_version": "iOS 17.5",
+      "is_active": true,
+      "bound_at": "2026-11-29T06:28:48.390Z"
+    }
+  ],
+  "courses": [
+    {
+      "id": "course-cse-3101",
+      "teacher_id": "user-teacher-001",
+      "code": "CSE-3101",
+      "title": "Operating Systems & System Programming",
+      "section": "A",
+      "semester": "5th Semester (Fall 2026)",
+      "room_number": "Room 402, Academic Building 1",
+      "schedule": "Sun/Tue 10:00 AM - 11:30 AM",
+      "geofence": {
+        "latitude": 23.0183,
+        "longitude": 89.8324,
+        "radius_meters": 120
+      },
+      "beacon_config": {
+        "uuid": "E2C56DB5-DFFB-48D2-B060-D0F5A71096E0",
+        "major": 101,
+        "minor": 402,
+        "tx_power": -59,
+        "rssi_threshold": -78
+      },
+      "created_at": "2026-11-29T06:28:48.390Z"
+    }
+  ],
+  "enrollments": [
+    {
+      "id": "enr-001",
+      "course_id": "course-cse-3101",
+      "student_id": "user-student-001",
+      "enrolled_at": "2026-11-29T06:28:48.390Z"
+    },
+    {
+      "id": "enr-002",
+      "course_id": "course-cse-3101",
+      "student_id": "user-student-002",
+      "enrolled_at": "2026-11-29T06:28:48.390Z"
+    },
+    {
+      "id": "enr-003",
+      "course_id": "course-cse-3101",
+      "student_id": "user-student-003",
+      "enrolled_at": "2026-11-29T06:28:48.390Z"
+    }
+  ],
+  "sessions": [
+    {
+      "course_id": "course-cse-3101",
+      "teacher_id": "user-teacher-001",
+      "start_time": "2026-11-29T06:28:48.430Z",
+      "end_time": "2026-11-29T07:08:48.430Z",
+      "duration_minutes": 40,
+      "status": "CLOSED",
+      "session_secret": "session_test_secret_for_scoring",
+      "id": "2568e379-d461-423c-b00a-c9dfdb0c67a3",
+      "created_at": "2026-11-29T06:28:48.431Z",
+      "updated_at": "2026-11-29T06:28:48.610Z"
+    },
+    {
+      "id": "144fbbaf-3b22-4c9a-8967-6d3ec9b9a0d4",
+      "course_id": "course-cse-3101",
+      "teacher_id": "user-teacher-001",
+      "start_time": "2026-11-29T06:28:48.612Z",
+      "end_time": "2026-11-29T07:08:48.612Z",
+      "duration_minutes": 40,
+      "status": "CLOSED",
+      "session_secret": "98bc4a9b1b91c2c6bc38f202325bd8bc7957998d22492948874fbf51c3182375",
+      "created_at": "2026-11-29T06:28:48.612Z",
+      "updated_at": "2026-11-29T06:29:06.901Z"
+    },
+    {
+      "course_id": "course-cse-3101",
+      "teacher_id": "user-teacher-001",
+      "start_time": "2026-11-29T06:29:06.796Z",
+      "end_time": "2026-11-29T07:09:06.796Z",
+      "duration_minutes": 40,
+      "status": "CLOSED",
+      "session_secret": "session_test_secret_for_scoring",
+      "id": "604b1af3-4853-473c-9e03-9c73ca48510b",
+      "created_at": "2026-11-29T06:29:06.796Z",
+      "updated_at": "2026-11-29T06:29:06.902Z"
+    },
+    {
+      "id": "d85fd8cf-0ad2-42f9-8cf3-4c68d6fedf4c",
+      "course_id": "course-cse-3101",
+      "teacher_id": "user-teacher-001",
+      "start_time": "2026-11-29T06:29:06.904Z",
+      "end_time": "2026-11-29T07:09:06.904Z",
+      "duration_minutes": 40,
+      "status": "CLOSED",
+      "session_secret": "42252f174b215c9dd4657339a076ee60c335a2d36b86bc8f3d0b82f32383ccb8",
+      "created_at": "2026-11-29T06:29:06.904Z",
+      "updated_at": "2026-11-29T06:40:03.053Z"
+    },
+    {
+      "course_id": "course-cse-3101",
+      "teacher_id": "user-teacher-001",
+      "start_time": "2026-11-29T06:40:02.884Z",
+      "end_time": "2026-11-29T07:20:02.884Z",
+      "duration_minutes": 40,
+      "status": "CLOSED",
+      "session_secret": "session_test_secret_for_scoring",
+      "id": "c07075c6-7fa0-4003-87ce-e3475f251b9c",
+      "created_at": "2026-11-29T06:40:02.885Z",
+      "updated_at": "2026-11-29T06:40:03.054Z"
+    },
+    {
+      "id": "644d9e8f-8a5b-48ba-8f62-17b7233137b0",
+      "course_id": "course-cse-3101",
+      "teacher_id": "user-teacher-001",
+      "start_time": "2026-11-29T06:40:03.055Z",
+      "end_time": "2026-11-29T07:20:03.055Z",
+      "duration_minutes": 40,
+      "status": "ACTIVE",
+      "session_secret": "4b0d6ddfcb4f717fedfb841747e8a39093f0ac00f809b7a2e2e50336df937748",
+      "created_at": "2026-11-29T06:40:03.055Z"
+    }
+  ],
+  "attendance_checks": [
+    {
+      "id": "e136aa4b-3762-487f-a6f0-d240b79d251f",
+      "session_id": "2568e379-d461-423c-b00a-c9dfdb0c67a3",
+      "student_id": "user-student-001",
+      "check_timestamp": "2026-11-29T06:30:48.430Z",
+      "check_type": "QR_CHALLENGE",
+      "rssi_value": null,
+      "barometric_pressure": null,
+      "gps_latitude": 23.0183,
+      "gps_longitude": 89.8324,
+      "is_mock": false,
+      "created_at": "2026-11-29T06:28:48.433Z"
+    },
+    {
+      "id": "aa9df7a5-de4b-473c-bd4a-ce66cd17b8f4",
+      "session_id": "2568e379-d461-423c-b00a-c9dfdb0c67a3",
+      "student_id": "user-student-001",
+      "check_timestamp": "2026-11-29T06:48:48.430Z",
+      "check_type": "QR_CHALLENGE",
+      "rssi_value": null,
+      "barometric_pressure": null,
+      "gps_latitude": 23.0183,
+      "gps_longitude": 89.8324,
+      "is_mock": false,
+      "created_at": "2026-11-29T06:28:48.436Z"
+    },
+    {
+      "id": "292d619f-8c7c-471d-873e-cff3524f5f71",
+      "session_id": "2568e379-d461-423c-b00a-c9dfdb0c67a3",
+      "student_id": "user-student-001",
+      "check_timestamp": "2026-11-29T07:04:48.430Z",
+      "check_type": "QR_CHALLENGE",
+      "rssi_value": null,
+      "barometric_pressure": null,
+      "gps_latitude": 23.0183,
+      "gps_longitude": 89.8324,
+      "is_mock": false,
+      "created_at": "2026-11-29T06:28:48.439Z"
+    },
+    {
+      "id": "18a0ab8e-47e6-4536-a253-36b35fb06edb",
+      "session_id": "2568e379-d461-423c-b00a-c9dfdb0c67a3",
+      "student_id": "user-student-002",
+      "check_timestamp": "2026-11-29T06:38:48.430Z",
+      "check_type": "QR_CHALLENGE",
+      "rssi_value": null,
+      "barometric_pressure": null,
+      "gps_latitude": 23.0183,
+      "gps_longitude": 89.8324,
+      "is_mock": false,
+      "created_at": "2026-11-29T06:28:48.443Z"
+    },
+    {
+      "id": "77e8f80d-b457-4964-b7f6-070c60a7e316",
+      "session_id": "144fbbaf-3b22-4c9a-8967-6d3ec9b9a0d4",
+      "student_id": "user-student-001",
+      "check_timestamp": "2026-11-29T06:28:48.669Z",
+      "check_type": "QR_CHALLENGE",
+      "rssi_value": null,
+      "barometric_pressure": null,
+      "gps_latitude": 23.0183,
+      "gps_longitude": 89.8324,
+      "is_mock": false,
+      "created_at": "2026-11-29T06:28:48.670Z"
+    },
+    {
+      "id": "bc850c5a-b87f-44c9-9157-089c99f8e3e3",
+      "session_id": "604b1af3-4853-473c-9e03-9c73ca48510b",
+      "student_id": "user-student-001",
+      "check_timestamp": "2026-11-29T06:31:06.796Z",
+      "check_type": "QR_CHALLENGE",
+      "rssi_value": null,
+      "barometric_pressure": null,
+      "gps_latitude": 23.0183,
+      "gps_longitude": 89.8324,
+      "is_mock": false,
+      "created_at": "2026-11-29T06:29:06.797Z"
+    },
+    {
+      "id": "e1927434-6b04-4e23-8705-ece35276c573",
+      "session_id": "604b1af3-4853-473c-9e03-9c73ca48510b",
+      "student_id": "user-student-001",
+      "check_timestamp": "2026-11-29T06:49:06.796Z",
+      "check_type": "QR_CHALLENGE",
+      "rssi_value": null,
+      "barometric_pressure": null,
+      "gps_latitude": 23.0183,
+      "gps_longitude": 89.8324,
+      "is_mock": false,
+      "created_at": "2026-11-29T06:29:06.798Z"
+    },
+    {
+      "id": "7f3ed4f6-cf45-446d-b483-84ca5f192703",
+      "session_id": "604b1af3-4853-473c-9e03-9c73ca48510b",
+      "student_id": "user-student-001",
+      "check_timestamp": "2026-11-29T07:05:06.796Z",
+      "check_type": "QR_CHALLENGE",
+      "rssi_value": null,
+      "barometric_pressure": null,
+      "gps_latitude": 23.0183,
+      "gps_longitude": 89.8324,
+      "is_mock": false,
+      "created_at": "2026-11-29T06:29:06.801Z"
+    },
+    {
+      "id": "eedbc6b4-a6a4-4fe2-b02d-670fe23d4341",
+      "session_id": "144fbbaf-3b22-4c9a-8967-6d3ec9b9a0d4",
+      "student_id": "user-student-002",
+      "check_timestamp": "2026-11-29T06:38:48.612Z",
+      "check_type": "QR_CHALLENGE",
+      "rssi_value": null,
+      "barometric_pressure": null,
+      "gps_latitude": 23.0183,
+      "gps_longitude": 89.8324,
+      "is_mock": false,
+      "created_at": "2026-11-29T06:29:06.806Z"
+    },
+    {
+      "id": "3f0a5e1d-cdde-4ca8-9c47-4b1c4e511b8d",
+      "session_id": "d85fd8cf-0ad2-42f9-8cf3-4c68d6fedf4c",
+      "student_id": "user-student-001",
+      "check_timestamp": "2026-11-29T06:29:06.942Z",
+      "check_type": "QR_CHALLENGE",
+      "rssi_value": null,
+      "barometric_pressure": null,
+      "gps_latitude": 23.0183,
+      "gps_longitude": 89.8324,
+      "is_mock": false,
+      "created_at": "2026-11-29T06:29:06.942Z"
+    },
+    {
+      "id": "d95d9fcd-5c5d-46cf-9e27-2d986c8cb0ba",
+      "session_id": "c07075c6-7fa0-4003-87ce-e3475f251b9c",
+      "student_id": "user-student-001",
+      "check_timestamp": "2026-11-29T06:42:02.884Z",
+      "check_type": "QR_CHALLENGE",
+      "rssi_value": null,
+      "barometric_pressure": null,
+      "gps_latitude": 23.0183,
+      "gps_longitude": 89.8324,
+      "is_mock": false,
+      "created_at": "2026-11-29T06:40:02.887Z"
+    },
+    {
+      "id": "355e7ded-ca86-4679-b060-5fc98f14a4bf",
+      "session_id": "c07075c6-7fa0-4003-87ce-e3475f251b9c",
+      "student_id": "user-student-001",
+      "check_timestamp": "2026-11-29T07:00:02.884Z",
+      "check_type": "QR_CHALLENGE",
+      "rssi_value": null,
+      "barometric_pressure": null,
+      "gps_latitude": 23.0183,
+      "gps_longitude": 89.8324,
+      "is_mock": false,
+      "created_at": "2026-11-29T06:40:02.890Z"
+    },
+    {
+      "id": "dc6358ff-9d02-430e-a917-9612efba9fc0",
+      "session_id": "c07075c6-7fa0-4003-87ce-e3475f251b9c",
+      "student_id": "user-student-001",
+      "check_timestamp": "2026-11-29T07:16:02.884Z",
+      "check_type": "QR_CHALLENGE",
+      "rssi_value": null,
+      "barometric_pressure": null,
+      "gps_latitude": 23.0183,
+      "gps_longitude": 89.8324,
+      "is_mock": false,
+      "created_at": "2026-11-29T06:40:02.892Z"
+    },
+    {
+      "id": "98d4d0d6-0a5c-4702-b5e8-4aa280ebe424",
+      "session_id": "d85fd8cf-0ad2-42f9-8cf3-4c68d6fedf4c",
+      "student_id": "user-student-002",
+      "check_timestamp": "2026-11-29T06:39:06.904Z",
+      "check_type": "QR_CHALLENGE",
+      "rssi_value": null,
+      "barometric_pressure": null,
+      "gps_latitude": 23.0183,
+      "gps_longitude": 89.8324,
+      "is_mock": false,
+      "created_at": "2026-11-29T06:40:02.900Z"
+    },
+    {
+      "id": "ecb1a87d-92e2-45d3-a03a-07e32ad426d0",
+      "session_id": "644d9e8f-8a5b-48ba-8f62-17b7233137b0",
+      "student_id": "user-student-001",
+      "check_timestamp": "2026-11-29T06:40:03.084Z",
+      "check_type": "QR_CHALLENGE",
+      "rssi_value": null,
+      "barometric_pressure": null,
+      "gps_latitude": 23.0183,
+      "gps_longitude": 89.8324,
+      "is_mock": false,
+      "created_at": "2026-11-29T06:40:03.084Z"
+    }
+  ],
+  "attendance_summaries": [
+    {
+      "session_id": "2568e379-d461-423c-b00a-c9dfdb0c67a3",
+      "student_id": "user-student-001",
+      "presence_percentage": 100,
+      "final_status": "PRESENT",
+      "is_manually_overridden": false,
+      "override_reason": null,
+      "overridden_by": null,
+      "total_checkpoints_hit": 3,
+      "raw_checks_count": 3,
+      "computed_at": "2026-11-29T06:28:48.439Z",
+      "id": "fe699966-ea5a-412d-8dac-e4e9fd2666c7",
+      "created_at": "2026-11-29T06:28:48.434Z",
+      "updated_at": "2026-11-29T06:28:48.439Z"
+    },
+    {
+      "session_id": "2568e379-d461-423c-b00a-c9dfdb0c67a3",
+      "student_id": "user-student-003",
+      "final_status": "PRESENT",
+      "presence_percentage": 100,
+      "is_manually_overridden": true,
+      "override_reason": "MEDICAL_LEAVE - Doctor prescription submitted",
+      "overridden_by": "user-teacher-001",
+      "id": "b3ea9f48-8862-437c-94f1-b822cd630c0c",
+      "created_at": "2026-11-29T06:28:48.441Z"
+    },
+    {
+      "session_id": "2568e379-d461-423c-b00a-c9dfdb0c67a3",
+      "student_id": "user-student-002",
+      "presence_percentage": 35,
+      "final_status": "PARTIAL",
+      "is_manually_overridden": false,
+      "override_reason": null,
+      "overridden_by": null,
+      "total_checkpoints_hit": 1,
+      "raw_checks_count": 1,
+      "computed_at": "2026-11-29T06:28:48.443Z",
+      "id": "1f09e673-486b-4f7e-80d5-d61f7ab47910",
+      "created_at": "2026-11-29T06:28:48.443Z"
+    },
+    {
+      "session_id": "144fbbaf-3b22-4c9a-8967-6d3ec9b9a0d4",
+      "student_id": "user-student-001",
+      "presence_percentage": 35,
+      "final_status": "PARTIAL",
+      "is_manually_overridden": false,
+      "override_reason": null,
+      "overridden_by": null,
+      "total_checkpoints_hit": 1,
+      "raw_checks_count": 1,
+      "computed_at": "2026-11-29T06:28:48.670Z",
+      "id": "ac30bbed-3b84-41d7-91dd-5466f858475f",
+      "created_at": "2026-11-29T06:28:48.670Z"
+    },
+    {
+      "session_id": "604b1af3-4853-473c-9e03-9c73ca48510b",
+      "student_id": "user-student-001",
+      "presence_percentage": 100,
+      "final_status": "PRESENT",
+      "is_manually_overridden": false,
+      "override_reason": null,
+      "overridden_by": null,
+      "total_checkpoints_hit": 3,
+      "raw_checks_count": 3,
+      "computed_at": "2026-11-29T06:29:06.802Z",
+      "id": "72755063-8ef3-42f3-8168-0ebebe329e14",
+      "created_at": "2026-11-29T06:29:06.798Z",
+      "updated_at": "2026-11-29T06:29:06.802Z"
+    },
+    {
+      "session_id": "144fbbaf-3b22-4c9a-8967-6d3ec9b9a0d4",
+      "student_id": "user-student-003",
+      "final_status": "PRESENT",
+      "presence_percentage": 100,
+      "is_manually_overridden": true,
+      "override_reason": "MEDICAL_LEAVE - Doctor prescription submitted",
+      "overridden_by": "user-teacher-001",
+      "id": "be104bbb-562f-421e-99fa-acc981a6e416",
+      "created_at": "2026-11-29T06:29:06.804Z"
+    },
+    {
+      "session_id": "144fbbaf-3b22-4c9a-8967-6d3ec9b9a0d4",
+      "student_id": "user-student-002",
+      "presence_percentage": 35,
+      "final_status": "PARTIAL",
+      "is_manually_overridden": false,
+      "override_reason": null,
+      "overridden_by": null,
+      "total_checkpoints_hit": 1,
+      "raw_checks_count": 1,
+      "computed_at": "2026-11-29T06:29:06.806Z",
+      "id": "a3f28c29-f236-481d-b032-256d68b01511",
+      "created_at": "2026-11-29T06:29:06.806Z"
+    },
+    {
+      "session_id": "d85fd8cf-0ad2-42f9-8cf3-4c68d6fedf4c",
+      "student_id": "user-student-001",
+      "presence_percentage": 35,
+      "final_status": "PARTIAL",
+      "is_manually_overridden": false,
+      "override_reason": null,
+      "overridden_by": null,
+      "total_checkpoints_hit": 1,
+      "raw_checks_count": 1,
+      "computed_at": "2026-11-29T06:29:06.943Z",
+      "id": "5aa9f148-9d3d-4c93-bac7-0e901f6515cd",
+      "created_at": "2026-11-29T06:29:06.943Z"
+    },
+    {
+      "session_id": "c07075c6-7fa0-4003-87ce-e3475f251b9c",
+      "student_id": "user-student-001",
+      "presence_percentage": 100,
+      "final_status": "PRESENT",
+      "is_manually_overridden": false,
+      "override_reason": null,
+      "overridden_by": null,
+      "total_checkpoints_hit": 3,
+      "raw_checks_count": 3,
+      "computed_at": "2026-11-29T06:40:02.893Z",
+      "id": "2fe6631f-5825-4e71-8aaf-91c964b3263d",
+      "created_at": "2026-11-29T06:40:02.888Z",
+      "updated_at": "2026-11-29T06:40:02.893Z"
+    },
+    {
+      "session_id": "d85fd8cf-0ad2-42f9-8cf3-4c68d6fedf4c",
+      "student_id": "user-student-003",
+      "final_status": "PRESENT",
+      "presence_percentage": 100,
+      "is_manually_overridden": true,
+      "override_reason": "MEDICAL_LEAVE - Doctor prescription submitted",
+      "overridden_by": "user-teacher-001",
+      "id": "57f92412-28fb-4dbc-9ce9-7721e0e61611",
+      "created_at": "2026-11-29T06:40:02.897Z"
+    },
+    {
+      "session_id": "d85fd8cf-0ad2-42f9-8cf3-4c68d6fedf4c",
+      "student_id": "user-student-002",
+      "presence_percentage": 35,
+      "final_status": "PARTIAL",
+      "is_manually_overridden": false,
+      "override_reason": null,
+      "overridden_by": null,
+      "total_checkpoints_hit": 1,
+      "raw_checks_count": 1,
+      "computed_at": "2026-11-29T06:40:02.901Z",
+      "id": "89fafd64-69a3-4867-9dac-24a934dbb0c1",
+      "created_at": "2026-11-29T06:40:02.901Z"
+    },
+    {
+      "session_id": "644d9e8f-8a5b-48ba-8f62-17b7233137b0",
+      "student_id": "user-student-001",
+      "presence_percentage": 35,
+      "final_status": "PARTIAL",
+      "is_manually_overridden": false,
+      "override_reason": null,
+      "overridden_by": null,
+      "total_checkpoints_hit": 1,
+      "raw_checks_count": 1,
+      "computed_at": "2026-11-29T06:40:03.085Z",
+      "id": "3e4068eb-7761-4aad-a643-57acdf19847d",
+      "created_at": "2026-11-29T06:40:03.085Z"
+    }
+  ],
+  "audit_logs": [
+    {
+      "id": "9e9958c6-7144-40d1-8e6c-ff159373d42c",
+      "actor_id": "user-teacher-001",
+      "action": "OVERRIDE_ATTENDANCE",
+      "target_entity": "ATTENDANCE_SUMMARY",
+      "target_id": "b3ea9f48-8862-437c-94f1-b822cd630c0c",
+      "payload_diff": {
+        "session_id": "2568e379-d461-423c-b00a-c9dfdb0c67a3",
+        "student_id": "user-student-003",
+        "old_status": "ABSENT",
+        "new_status": "PRESENT",
+        "reason": "MEDICAL_LEAVE - Doctor prescription submitted"
+      },
+      "timestamp": "2026-11-29T06:28:48.442Z",
+      "created_at": "2026-11-29T06:28:48.442Z"
+    },
+    {
+      "id": "0693d7ae-2127-4c6b-97b8-4fbdf072ec95",
+      "actor_id": "user-teacher-001",
+      "action": "OVERRIDE_ATTENDANCE",
+      "target_entity": "ATTENDANCE_SUMMARY",
+      "target_id": "be104bbb-562f-421e-99fa-acc981a6e416",
+      "payload_diff": {
+        "session_id": "144fbbaf-3b22-4c9a-8967-6d3ec9b9a0d4",
+        "student_id": "user-student-003",
+        "old_status": "ABSENT",
+        "new_status": "PRESENT",
+        "reason": "MEDICAL_LEAVE - Doctor prescription submitted"
+      },
+      "timestamp": "2026-11-29T06:29:06.804Z",
+      "created_at": "2026-11-29T06:29:06.804Z"
+    },
+    {
+      "id": "60564d7c-6045-4ed7-ae3a-34dd293bfb8e",
+      "actor_id": "user-teacher-001",
+      "action": "OVERRIDE_ATTENDANCE",
+      "target_entity": "ATTENDANCE_SUMMARY",
+      "target_id": "57f92412-28fb-4dbc-9ce9-7721e0e61611",
+      "payload_diff": {
+        "session_id": "d85fd8cf-0ad2-42f9-8cf3-4c68d6fedf4c",
+        "student_id": "user-student-003",
+        "old_status": "ABSENT",
+        "new_status": "PRESENT",
+        "reason": "MEDICAL_LEAVE - Doctor prescription submitted"
+      },
+      "timestamp": "2026-11-29T06:40:02.898Z",
+      "created_at": "2026-11-29T06:40:02.898Z"
+    }
+  ]
+}
