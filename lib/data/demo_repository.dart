@@ -1,0 +1,1261 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:crypto/crypto.dart';
+
+import '../core/app_exception.dart';
+import '../core/csv_parser.dart';
+import '../core/token_codec.dart';
+import '../models/domain.dart';
+import 'app_repository.dart';
+
+class DemoRepository implements AppRepository {
+  DemoRepository() {
+    _seed();
+  }
+
+  @override
+  bool get isDemo => true;
+
+  final Random _random = Random();
+  final List<int> _sessionSecret = utf8.encode(
+    'gstu-demo-session-secret-2026-v1',
+  );
+  final Map<String, AppUser> _users = {};
+  final Map<String, String> _passwords = {};
+  final Map<String, String> _deviceSecrets = {};
+  final Map<String, String> _boundFingerprints = {};
+  final List<Department> _departments = [];
+  final List<Semester> _semesters = [];
+  final List<AcademicTerm> _terms = [];
+  final Map<String, Set<String>> _enrollments = {};
+  final List<Course> _courses = [];
+  final List<ClassSession> _sessions = [];
+  final Map<String, Map<String, AttendanceStatus>> _attendance = {};
+  final Map<String, Map<String, DateTime>> _markedAt = {};
+  final Map<String, Map<String, int>> _rssi = {};
+  final Set<String> _validStudentIds = {};
+  final List<DeviceRequest> _deviceRequests = [];
+  final List<AuditEntry> _audit = [];
+  String? _currentUserId;
+  int _idCounter = 0;
+
+  void _seed() {
+    _departments.addAll(const [
+      Department(
+        id: 'dept-cse',
+        name: 'Computer Science & Engineering',
+        code: 'CSE',
+      ),
+      Department(
+        id: 'dept-eee',
+        name: 'Electrical & Electronic Engineering',
+        code: 'EEE',
+      ),
+      Department(id: 'dept-bba', name: 'Business Administration', code: 'BBA'),
+    ]);
+
+    for (var i = 1; i <= 8; i++) {
+      _semesters.add(Semester(id: 'sem-$i', number: i, name: 'Semester $i'));
+    }
+
+    _terms.addAll(const [
+      AcademicTerm(id: 'term-spring-2026', name: 'Spring 2026'),
+      AcademicTerm(id: 'term-fall-2026', name: 'Fall 2026'),
+    ]);
+
+    _addUser(
+      const AppUser(
+        id: 'admin-1',
+        role: UserRole.admin,
+        status: AccountStatus.active,
+        fullName: 'System Administrator',
+        email: 'admin@gstu.edu.bd',
+        deviceStatus: DeviceStatus.approved,
+      ),
+      'admin123',
+    );
+    _addUser(
+      const AppUser(
+        id: 'teacher-1',
+        role: UserRole.teacher,
+        status: AccountStatus.active,
+        fullName: 'Dr. Mahmudur Rahman',
+        teacherId: 'T-1001',
+        departmentId: 'dept-cse',
+        departmentName: 'Computer Science & Engineering',
+        email: 'teacher@gstu.edu.bd',
+        deviceStatus: DeviceStatus.approved,
+      ),
+      'teacher123',
+    );
+    _addUser(
+      const AppUser(
+        id: 'teacher-2',
+        role: UserRole.teacher,
+        status: AccountStatus.active,
+        fullName: 'Dr. Farzana Yasmin',
+        teacherId: 'T-1002',
+        departmentId: 'dept-eee',
+        departmentName: 'Electrical & Electronic Engineering',
+        email: 'farzana@gstu.edu.bd',
+      ),
+      'teacher123',
+    );
+
+    const cse5 = [
+      ('2021001', 'Ayesha Siddika'),
+      ('2021002', 'Rafi Ahmed'),
+      ('2021003', 'Nusrat Jahan'),
+      ('2021004', 'Tanvir Hasan'),
+      ('2021005', 'Sadia Islam'),
+      ('2021006', 'Mehedi Hasan'),
+      ('2021007', 'Farhana Akter'),
+      ('2021008', 'Arif Hossain'),
+    ];
+    const cse3 = [
+      ('2022001', 'Jannatul Ferdous'),
+      ('2022002', 'Sajid Rahman'),
+      ('2022003', 'Mim Akter'),
+      ('2022004', 'Rifat Chowdhury'),
+    ];
+    const eee3 = [('2022101', 'Sabbir Hossain'), ('2022102', 'Tania Sultana')];
+
+    var index = 0;
+    for (final entry in cse5) {
+      _addStudent(entry.$1, entry.$2, 'dept-cse', 'sem-5', index++);
+    }
+    for (final entry in cse3) {
+      _addStudent(entry.$1, entry.$2, 'dept-cse', 'sem-3', index++);
+    }
+    for (final entry in eee3) {
+      _addStudent(entry.$1, entry.$2, 'dept-eee', 'sem-3', index++);
+    }
+
+    _addUser(
+      const AppUser(
+        id: 'pending-student-1',
+        role: UserRole.student,
+        status: AccountStatus.pending,
+        fullName: 'Pending Student',
+        studentId: '2025999',
+        departmentId: 'dept-cse',
+        departmentName: 'Computer Science & Engineering',
+        semesterId: 'sem-1',
+        semesterName: 'Semester 1',
+        sessionLabel: '2025',
+        email: '2025999@gstu.edu.bd',
+      ),
+      'student123',
+    );
+    _addUser(
+      const AppUser(
+        id: 'pending-teacher-1',
+        role: UserRole.teacher,
+        status: AccountStatus.pending,
+        fullName: 'Md. New Teacher',
+        teacherId: 'T-2002',
+        departmentId: 'dept-cse',
+        departmentName: 'Computer Science & Engineering',
+        email: 'newteacher@gstu.edu.bd',
+      ),
+      'teacher123',
+    );
+
+    _addCourse(
+      const Course(
+        id: 'course-1',
+        teacherId: 'teacher-1',
+        code: 'CSE-3101',
+        title: 'Database Systems',
+        departmentId: 'dept-cse',
+        semesterId: 'sem-5',
+        termId: 'term-spring-2026',
+        section: 'A',
+        room: '301',
+        schedule: 'Sun 10:00–11:30',
+        studentCount: 0,
+        teacherName: 'Dr. Mahmudur Rahman',
+        departmentName: 'Computer Science & Engineering',
+        semesterName: 'Semester 5',
+        termName: 'Spring 2026',
+      ),
+      cse5.map((e) => e.$1).toList(),
+    );
+    _addCourse(
+      const Course(
+        id: 'course-2',
+        teacherId: 'teacher-1',
+        code: 'CSE-3201',
+        title: 'Software Engineering',
+        departmentId: 'dept-cse',
+        semesterId: 'sem-5',
+        termId: 'term-spring-2026',
+        section: 'A',
+        room: '302',
+        schedule: 'Mon 11:30–01:00',
+        studentCount: 0,
+        teacherName: 'Dr. Mahmudur Rahman',
+        departmentName: 'Computer Science & Engineering',
+        semesterName: 'Semester 5',
+        termName: 'Spring 2026',
+      ),
+      cse5.map((e) => e.$1).toList(),
+    );
+    _addCourse(
+      const Course(
+        id: 'course-3',
+        teacherId: 'teacher-1',
+        code: 'CSE-2101',
+        title: 'Data Structures',
+        departmentId: 'dept-cse',
+        semesterId: 'sem-3',
+        termId: 'term-spring-2026',
+        section: 'B',
+        room: '205',
+        schedule: 'Tue 09:00–10:30',
+        studentCount: 0,
+        teacherName: 'Dr. Mahmudur Rahman',
+        departmentName: 'Computer Science & Engineering',
+        semesterName: 'Semester 3',
+        termName: 'Spring 2026',
+      ),
+      cse3.map((e) => e.$1).toList(),
+    );
+    _addCourse(
+      const Course(
+        id: 'course-4',
+        teacherId: 'teacher-2',
+        code: 'EEE-2101',
+        title: 'Electrical Circuit Analysis',
+        departmentId: 'dept-eee',
+        semesterId: 'sem-3',
+        termId: 'term-spring-2026',
+        section: 'A',
+        room: '105',
+        schedule: 'Wed 10:00–11:30',
+        studentCount: 0,
+        teacherName: 'Dr. Farzana Yasmin',
+        departmentName: 'Electrical & Electronic Engineering',
+        semesterName: 'Semester 3',
+        termName: 'Spring 2026',
+      ),
+      eee3.map((e) => e.$1).toList(),
+    );
+
+    _seedHistory('course-1', 8, 7);
+    _seedHistory('course-2', 6, 7);
+    _seedHistory('course-3', 5, 7);
+    _seedHistory('course-4', 3, 7);
+
+    final open = _newSession(
+      'course-1',
+      startsAt: DateTime.now().subtract(const Duration(minutes: 5)),
+    );
+    _sessions.add(open);
+    _attendance[open.id] = {'student-2021002': AttendanceStatus.present};
+    _markedAt[open.id] = {
+      'student-2021002': DateTime.now().subtract(const Duration(minutes: 3)),
+    };
+    _rssi[open.id] = {'student-2021002': -58};
+
+    _deviceRequests.add(
+      DeviceRequest(
+        id: 'device-request-1',
+        userId: 'student-2021003',
+        userName: 'Nusrat Jahan',
+        studentId: '2021003',
+        fingerprintHash: 'b7d4f6c2a1e3',
+        platform: 'android',
+        model: 'Samsung Galaxy A54',
+        status: 'pending',
+        requestedAt: DateTime.now().subtract(const Duration(hours: 4)),
+      ),
+    );
+
+    _audit.addAll([
+      AuditEntry(
+        id: 'audit-1',
+        action: 'demo_seed',
+        actorName: 'System',
+        details: 'Demo institution seeded with CSE, EEE and BBA data.',
+        createdAt: DateTime.now().subtract(const Duration(days: 2)),
+      ),
+      AuditEntry(
+        id: 'audit-2',
+        action: 'course_created',
+        actorName: 'Dr. Mahmudur Rahman',
+        details: 'Created CSE-3101 Database Systems.',
+        createdAt: DateTime.now().subtract(const Duration(days: 1, hours: 2)),
+      ),
+    ]);
+  }
+
+  void _addUser(AppUser user, String password) {
+    _users[user.id] = user;
+    _passwords[user.id] = password;
+    if (user.studentId.isNotEmpty) {
+      _validStudentIds.add(user.studentId);
+    }
+  }
+
+  void _addStudent(
+    String studentId,
+    String name,
+    String departmentId,
+    String semesterId,
+    int index,
+  ) {
+    final id = 'student-$studentId';
+    final semester = _semesters.firstWhere((s) => s.id == semesterId);
+    final department = _departments.firstWhere((d) => d.id == departmentId);
+    _addUser(
+      AppUser(
+        id: id,
+        role: UserRole.student,
+        status: AccountStatus.active,
+        fullName: name,
+        studentId: studentId,
+        departmentId: departmentId,
+        departmentName: department.name,
+        semesterId: semesterId,
+        semesterName: semester.name,
+        sessionLabel: studentId.substring(0, 4),
+        email: '$studentId@gstu.edu.bd',
+        deviceStatus: index == 0 ? DeviceStatus.approved : DeviceStatus.none,
+      ),
+      'student123',
+    );
+  }
+
+  void _addCourse(Course course, List<String> studentIds) {
+    _courses.add(course.withStudentCount(studentIds.length));
+    _enrollments[course.id] = studentIds
+        .map((studentId) => 'student-$studentId')
+        .toSet();
+  }
+
+  void _seedHistory(String courseId, int count, int dayStep) {
+    final enrolled = _enrollments[courseId]?.toList() ?? const [];
+    for (var i = 0; i < count; i++) {
+      final startsAt = DateTime.now().subtract(
+        Duration(days: dayStep * (i + 1), hours: 2),
+      );
+      final session = _newSession(
+        courseId,
+        startsAt: startsAt,
+        status: 'closed',
+        closedAt: startsAt.add(const Duration(minutes: 90)),
+      );
+      _sessions.add(session);
+      final records = <String, AttendanceStatus>{};
+      for (var j = 0; j < enrolled.length; j++) {
+        final seed = (i * 3 + j * 7) % 11;
+        final status = seed == 0
+            ? AttendanceStatus.absent
+            : seed == 1
+            ? AttendanceStatus.late
+            : seed == 2
+            ? AttendanceStatus.partial
+            : AttendanceStatus.present;
+        records[enrolled[j]] = status;
+        _markedAt.putIfAbsent(session.id, () => {})[enrolled[j]] = startsAt.add(
+          Duration(minutes: 2 + j),
+        );
+        _rssi.putIfAbsent(session.id, () => {})[enrolled[j]] = -50 - (j % 20);
+      }
+      _attendance[session.id] = records;
+    }
+  }
+
+  ClassSession _newSession(
+    String courseId, {
+    required DateTime startsAt,
+    String status = 'open',
+    DateTime? closedAt,
+  }) {
+    final course = _courses.firstWhere((c) => c.id == courseId);
+    final shortId = _random.nextInt(0xFFFFFF);
+    return ClassSession(
+      id: _newId('session'),
+      courseId: courseId,
+      teacherId: course.teacherId,
+      shortId: shortId,
+      startsAt: startsAt,
+      endsAt: startsAt.add(const Duration(hours: 3)),
+      closedAt: closedAt,
+      status: status,
+      courseCode: course.code,
+      courseTitle: course.title,
+      ttlSeconds: 30,
+      lateAfterMinutes: 10,
+      rssiThreshold: -70,
+      enrolledCount: _enrollments[courseId]?.length ?? 0,
+    );
+  }
+
+  String _newId(String prefix) =>
+      '$prefix-${DateTime.now().microsecondsSinceEpoch}-${_idCounter++}';
+
+  AppUser _requireUser() {
+    final id = _currentUserId;
+    if (id == null || !_users.containsKey(id)) {
+      throw const AppException('Please sign in again.');
+    }
+    return _users[id]!;
+  }
+
+  void _requireAdmin() {
+    if (!_requireUser().isAdmin) {
+      throw const AppException('Admin access is required.');
+    }
+  }
+
+  void _requireTeacher() {
+    if (!_requireUser().isTeacher) {
+      throw const AppException('Teacher access is required.');
+    }
+  }
+
+  Course _course(String courseId) {
+    return _courses.firstWhere(
+      (course) => course.id == courseId,
+      orElse: () => throw const AppException('Course not found.'),
+    );
+  }
+
+  ClassSession _session(String sessionId) {
+    return _sessions.firstWhere(
+      (session) => session.id == sessionId,
+      orElse: () => throw const AppException('Session not found.'),
+    );
+  }
+
+  void _replaceSession(ClassSession session) {
+    final index = _sessions.indexWhere((item) => item.id == session.id);
+    if (index >= 0) _sessions[index] = session;
+  }
+
+  bool _isEnrolled(String courseId, String userId) =>
+      _enrollments[courseId]?.contains(userId) ?? false;
+
+  Course _withCount(Course course) =>
+      course.withStudentCount(_enrollments[course.id]?.length ?? 0);
+
+  void _auditLog(String action, String details) {
+    final actor = _currentUserId == null
+        ? 'System'
+        : _users[_currentUserId]?.fullName ?? 'System';
+    _audit.insert(
+      0,
+      AuditEntry(
+        id: _newId('audit'),
+        action: action,
+        actorName: actor,
+        details: details,
+        createdAt: DateTime.now(),
+      ),
+    );
+  }
+
+  @override
+  Future<AppUser?> restoreSession() async => null;
+
+  @override
+  Future<AppUser> login({
+    required String identifier,
+    required String password,
+  }) async {
+    final key = identifier.trim().toLowerCase();
+    final user = _users.values.cast<AppUser?>().firstWhere(
+      (item) =>
+          item!.email.toLowerCase() == key ||
+          item.studentId == identifier.trim() ||
+          item.teacherId == identifier.trim(),
+      orElse: () => null,
+    );
+    if (user == null || _passwords[user.id] != password) {
+      throw const AppException('Invalid ID/email or password.');
+    }
+    if (user.status != AccountStatus.active) {
+      throw AppException(
+        user.status == AccountStatus.pending
+            ? 'Your account is awaiting admin approval.'
+            : 'This account is not active.',
+      );
+    }
+    _currentUserId = user.id;
+    return user;
+  }
+
+  @override
+  Future<void> logout() async {
+    _currentUserId = null;
+  }
+
+  @override
+  Future<RegistrationOptions> registrationOptions() async =>
+      RegistrationOptions(
+        departments: List.unmodifiable(_departments),
+        semesters: List.unmodifiable(_semesters),
+        terms: List.unmodifiable(_terms),
+      );
+
+  @override
+  Future<RegistrationResult> registerStudent({
+    required String fullName,
+    required String studentId,
+    required String departmentId,
+    required String semesterId,
+    required String sessionLabel,
+    required String email,
+    required String password,
+  }) async {
+    final normalized = studentId.trim();
+    if (_users.values.any((user) => user.studentId == normalized)) {
+      throw const AppException('This student ID is already registered.');
+    }
+    final department = _departments.firstWhere(
+      (item) => item.id == departmentId,
+      orElse: () => throw const AppException('Department not found.'),
+    );
+    final semester = _semesters.firstWhere(
+      (item) => item.id == semesterId,
+      orElse: () => throw const AppException('Semester not found.'),
+    );
+    final active = _validStudentIds.contains(normalized);
+    final user = AppUser(
+      id: _newId('student'),
+      role: UserRole.student,
+      status: active ? AccountStatus.active : AccountStatus.pending,
+      fullName: fullName.trim(),
+      studentId: normalized,
+      departmentId: departmentId,
+      departmentName: department.name,
+      semesterId: semesterId,
+      semesterName: semester.name,
+      sessionLabel: sessionLabel.trim(),
+      email: email.trim().isEmpty
+          ? '$normalized@students.gstu.internal'
+          : email.trim(),
+    );
+    _addUser(user, password);
+    if (active) {
+      for (final course in _courses) {
+        if (course.departmentId == departmentId &&
+            course.semesterId == semesterId) {
+          _enrollments.putIfAbsent(course.id, () => {}).add(user.id);
+        }
+      }
+    }
+    _auditLog(
+      'student_registered',
+      '${user.fullName} ($normalized) registered as ${user.status.value}.',
+    );
+    return RegistrationResult(
+      status: user.status,
+      message: active
+          ? 'Account created and matched with a valid student ID.'
+          : 'Account created. An admin must approve it before sign-in.',
+    );
+  }
+
+  @override
+  Future<RegistrationResult> registerTeacher({
+    required String fullName,
+    required String teacherId,
+    required String departmentId,
+    required String email,
+    required String password,
+  }) async {
+    if (_users.values.any((user) => user.teacherId == teacherId.trim())) {
+      throw const AppException('This teacher ID is already registered.');
+    }
+    final department = _departments.firstWhere(
+      (item) => item.id == departmentId,
+      orElse: () => throw const AppException('Department not found.'),
+    );
+    final user = AppUser(
+      id: _newId('teacher'),
+      role: UserRole.teacher,
+      status: AccountStatus.pending,
+      fullName: fullName.trim(),
+      teacherId: teacherId.trim(),
+      departmentId: departmentId,
+      departmentName: department.name,
+      email: email.trim(),
+    );
+    _addUser(user, password);
+    _auditLog(
+      'teacher_registered',
+      '${user.fullName} requested a teacher account.',
+    );
+    return const RegistrationResult(
+      status: AccountStatus.pending,
+      message: 'Teacher account created. An admin must approve it.',
+    );
+  }
+
+  @override
+  Future<DeviceStatus> bindDevice(
+    DeviceProfile profile, {
+    String? integrityToken,
+  }) async {
+    final user = _requireUser();
+    final existing = _boundFingerprints[user.id];
+    if (existing != null && existing != profile.fingerprintHash) {
+      _deviceRequests.insert(
+        0,
+        DeviceRequest(
+          id: _newId('device-request'),
+          userId: user.id,
+          userName: user.fullName,
+          studentId: user.studentId,
+          fingerprintHash: profile.fingerprintHash,
+          platform: profile.platform,
+          model: profile.model,
+          status: 'pending',
+          requestedAt: DateTime.now(),
+        ),
+      );
+      _users[user.id] = user.copyWith(deviceStatus: DeviceStatus.pending);
+      return DeviceStatus.pending;
+    }
+    _boundFingerprints[user.id] = profile.fingerprintHash;
+    _deviceSecrets[user.id] = profile.secret;
+    _users[user.id] = user.copyWith(deviceStatus: DeviceStatus.approved);
+    _auditLog('device_bound', '${user.fullName} bound ${profile.model}.');
+    return DeviceStatus.approved;
+  }
+
+  @override
+  Future<List<Course>> myCourses() async {
+    final user = _requireUser();
+    if (user.isAdmin) {
+      return _courses.map(_withCount).toList();
+    }
+    if (user.isTeacher) {
+      return _courses
+          .where((course) => course.teacherId == user.id)
+          .map(_withCount)
+          .toList();
+    }
+    return _courses
+        .where((course) => _isEnrolled(course.id, user.id))
+        .map(_withCount)
+        .toList();
+  }
+
+  @override
+  Future<Course> createCourse({
+    required String code,
+    required String title,
+    required String departmentId,
+    required String semesterId,
+    required String termId,
+    required String section,
+    required String room,
+    required String schedule,
+  }) async {
+    _requireTeacher();
+    final user = _requireUser();
+    final department = _departments.firstWhere(
+      (item) => item.id == departmentId,
+      orElse: () => throw const AppException('Department not found.'),
+    );
+    final semester = _semesters.firstWhere(
+      (item) => item.id == semesterId,
+      orElse: () => throw const AppException('Semester not found.'),
+    );
+    final term = _terms.firstWhere(
+      (item) => item.id == termId,
+      orElse: () => throw const AppException('Term not found.'),
+    );
+    final studentIds = _users.values
+        .where(
+          (item) =>
+              item.isStudent &&
+              item.isActive &&
+              item.departmentId == departmentId &&
+              item.semesterId == semesterId,
+        )
+        .map((item) => item.id)
+        .toList();
+    final course = Course(
+      id: _newId('course'),
+      teacherId: user.id,
+      code: code.trim(),
+      title: title.trim(),
+      departmentId: departmentId,
+      semesterId: semesterId,
+      termId: termId,
+      section: section.trim().isEmpty ? 'A' : section.trim(),
+      room: room.trim(),
+      schedule: schedule.trim(),
+      studentCount: studentIds.length,
+      teacherName: user.fullName,
+      departmentName: department.name,
+      semesterName: semester.name,
+      termName: term.name,
+    );
+    _courses.add(course);
+    _enrollments[course.id] = studentIds.toSet();
+    _auditLog(
+      'course_created',
+      '${user.fullName} created ${course.code} with ${studentIds.length} enrolled students.',
+    );
+    return course;
+  }
+
+  @override
+  Future<List<ClassSession>> courseSessions(String courseId) async {
+    final user = _requireUser();
+    final course = _course(courseId);
+    if (user.isTeacher && course.teacherId != user.id) {
+      throw const AppException('You do not own this course.');
+    }
+    if (user.isStudent && !_isEnrolled(courseId, user.id)) {
+      throw const AppException('You are not enrolled in this course.');
+    }
+    return _sessions.where((session) => session.courseId == courseId).toList()
+      ..sort((a, b) => b.startsAt.compareTo(a.startsAt));
+  }
+
+  @override
+  Future<ClassSession> startSession(String courseId) async {
+    _requireTeacher();
+    final user = _requireUser();
+    final course = _course(courseId);
+    if (course.teacherId != user.id) {
+      throw const AppException('You do not own this course.');
+    }
+    for (final existing in _sessions.where(
+      (session) => session.courseId == courseId && session.isOpen,
+    )) {
+      await _closeSessionInternal(existing, user);
+    }
+    final session = _newSession(courseId, startsAt: DateTime.now());
+    _sessions.add(session);
+    _auditLog('session_started', 'Started attendance for ${course.code}.');
+    return session;
+  }
+
+  @override
+  Future<TokenBatch> fetchTokenBatch(
+    String sessionId, {
+    int count = 120,
+  }) async {
+    _requireTeacher();
+    final session = _session(sessionId);
+    if (!session.isOpen) {
+      throw const AppException('This session is closed.');
+    }
+    final now = DateTime.now();
+    final currentStep =
+        now.difference(session.startsAt).inSeconds ~/ session.ttlSeconds;
+    final tokens = <int, String>{};
+    for (var i = 0; i < count; i++) {
+      final step = currentStep + i;
+      tokens[step] = TokenCodec.create(
+        secret: _sessionSecret,
+        sessionShortId: session.shortId,
+        step: step,
+      );
+    }
+    return TokenBatch(
+      sessionId: session.id,
+      shortId: session.shortId,
+      generatedAt: now,
+      ttlSeconds: session.ttlSeconds,
+      tokens: tokens,
+    );
+  }
+
+  @override
+  Future<LiveRoster> liveRoster(String sessionId) async {
+    final user = _requireUser();
+    final session = _session(sessionId);
+    if (user.isTeacher && session.teacherId != user.id) {
+      throw const AppException('You do not own this session.');
+    }
+    final enrolled = _enrollments[session.courseId]?.toList() ?? const [];
+    final records = _attendance[sessionId] ?? const {};
+    final entries = enrolled.map((studentId) {
+      final student = _users[studentId]!;
+      return RosterEntry(
+        studentId: studentId,
+        studentCode: student.studentId,
+        name: student.fullName,
+        status: records[studentId],
+        markedAt: _markedAt[sessionId]?[studentId],
+        rssi: _rssi[sessionId]?[studentId],
+        method: records.containsKey(studentId) ? 'ble/manual' : '',
+      );
+    }).toList()..sort((a, b) => a.studentCode.compareTo(b.studentCode));
+    final present = entries
+        .where((entry) => entry.status == AttendanceStatus.present)
+        .length;
+    final late = entries
+        .where((entry) => entry.status == AttendanceStatus.late)
+        .length;
+    final absent = entries.length - present - late;
+    return LiveRoster(
+      session: session,
+      entries: entries,
+      presentCount: present,
+      lateCount: late,
+      absentCount: absent,
+    );
+  }
+
+  @override
+  Future<void> manualMark({
+    required String sessionId,
+    required String studentId,
+    required AttendanceStatus status,
+    required String reason,
+  }) async {
+    _requireTeacher();
+    final session = _session(sessionId);
+    if (session.teacherId != _requireUser().id) {
+      throw const AppException('You do not own this session.');
+    }
+    if (!_isEnrolled(session.courseId, studentId)) {
+      throw const AppException('Student is not enrolled in this course.');
+    }
+    _attendance.putIfAbsent(sessionId, () => {})[studentId] = status;
+    _markedAt.putIfAbsent(sessionId, () => {})[studentId] = DateTime.now();
+    _auditLog(
+      'manual_attendance',
+      'Marked ${_users[studentId]?.fullName} as ${status.value}. Reason: $reason',
+    );
+  }
+
+  @override
+  Future<void> rollCall({
+    required String sessionId,
+    required AttendanceStatus defaultStatus,
+    Map<String, AttendanceStatus> exceptions = const {},
+  }) async {
+    _requireTeacher();
+    final session = _session(sessionId);
+    if (session.teacherId != _requireUser().id) {
+      throw const AppException('You do not own this session.');
+    }
+    final enrolled = _enrollments[session.courseId] ?? const {};
+    for (final studentId in enrolled) {
+      final status = exceptions[studentId] ?? defaultStatus;
+      _attendance.putIfAbsent(sessionId, () => {})[studentId] = status;
+      _markedAt.putIfAbsent(sessionId, () => {})[studentId] = DateTime.now();
+    }
+    _auditLog(
+      'roll_call',
+      'Roll call set ${enrolled.length} students to ${defaultStatus.value}.',
+    );
+  }
+
+  Future<void> _closeSessionInternal(ClassSession session, AppUser user) async {
+    final enrolled = _enrollments[session.courseId] ?? const {};
+    for (final studentId in enrolled) {
+      _attendance
+          .putIfAbsent(session.id, () => {})
+          .putIfAbsent(studentId, () => AttendanceStatus.absent);
+    }
+    _replaceSession(session.withStatus('closed', closedAt: DateTime.now()));
+  }
+
+  @override
+  Future<ClassSession> closeSession(String sessionId) async {
+    _requireTeacher();
+    final session = _session(sessionId);
+    if (session.teacherId != _requireUser().id) {
+      throw const AppException('You do not own this session.');
+    }
+    await _closeSessionInternal(session, _requireUser());
+    _auditLog(
+      'session_closed',
+      'Closed attendance session ${session.shortId}.',
+    );
+    return _session(sessionId);
+  }
+
+  @override
+  Future<AttendanceSheet> attendanceSheet(String courseId) async {
+    final user = _requireUser();
+    final course = _course(courseId);
+    if (user.isTeacher && course.teacherId != user.id) {
+      throw const AppException('You do not own this course.');
+    }
+    final closed =
+        _sessions
+            .where((session) => session.courseId == courseId && !session.isOpen)
+            .toList()
+          ..sort((a, b) => a.startsAt.compareTo(b.startsAt));
+    final enrolled = _enrollments[courseId]?.toList() ?? const [];
+    final rows = <SheetRow>[];
+    for (final studentId in enrolled) {
+      final student = _users[studentId]!;
+      final statuses = <String, AttendanceStatus?>{};
+      var present = 0;
+      var late = 0;
+      var partial = 0;
+      for (final session in closed) {
+        final status = _attendance[session.id]?[studentId];
+        statuses[session.id] = status;
+        if (status == AttendanceStatus.present) present++;
+        if (status == AttendanceStatus.late) late++;
+        if (status == AttendanceStatus.partial) partial++;
+      }
+      final total = closed.length;
+      final absent = total - present - late - partial;
+      final percentage = total == 0
+          ? 0.0
+          : ((present + late + partial * 0.5) / total * 100).clamp(0, 100);
+      rows.add(
+        SheetRow(
+          studentId: studentId,
+          studentCode: student.studentId,
+          name: student.fullName,
+          statuses: statuses,
+          presentCount: present,
+          lateCount: late,
+          absentCount: absent,
+          percentage: percentage.toDouble(),
+          atRisk: percentage < 75,
+        ),
+      );
+    }
+    rows.sort((a, b) => a.studentCode.compareTo(b.studentCode));
+    return AttendanceSheet(
+      course: _withCount(course),
+      sessions: closed
+          .map(
+            (session) => SheetSession(
+              id: session.id,
+              startsAt: session.startsAt,
+              status: session.status,
+              shortId: session.shortId,
+            ),
+          )
+          .toList(),
+      rows: rows,
+      threshold: 75,
+    );
+  }
+
+  @override
+  Future<OpenSession?> openSession(String courseId) async {
+    final user = _requireUser();
+    if (!_isEnrolled(courseId, user.id)) {
+      throw const AppException('You are not enrolled in this course.');
+    }
+    final open = _sessions.cast<ClassSession?>().firstWhere(
+      (session) => session!.courseId == courseId && session.isOpen,
+      orElse: () => null,
+    );
+    if (open == null) return null;
+    return OpenSession(session: open, course: _withCount(_course(courseId)));
+  }
+
+  @override
+  Future<PresentResult> markPresent({
+    required String sessionId,
+    required String token,
+    required int rssi,
+    required String deviceSignature,
+    required String clientRequestId,
+  }) async {
+    final user = _requireUser();
+    final session = _session(sessionId);
+    if (!session.isOpen) {
+      throw const AppException('This attendance session is closed.');
+    }
+    if (!_isEnrolled(session.courseId, user.id)) {
+      throw const AppException('You are not enrolled in this course.');
+    }
+    final payload = TokenCodec.parse(token);
+    if (payload == null || payload.sessionShortId != session.shortId) {
+      throw const AppException('Invalid attendance token.');
+    }
+    final expected = TokenCodec.create(
+      secret: _sessionSecret,
+      sessionShortId: session.shortId,
+      step: payload.step,
+    );
+    if (expected != token) {
+      throw const AppException('Token signature is invalid.');
+    }
+    final now = DateTime.now();
+    final currentStep =
+        now.difference(session.startsAt).inSeconds ~/ session.ttlSeconds;
+    final graceSteps = 300 ~/ session.ttlSeconds;
+    if (payload.step > currentStep + 1) {
+      throw const AppException('Token is not active yet.');
+    }
+    if (payload.step < currentStep - graceSteps) {
+      throw const AppException(
+        'Token has expired. Scan the live signal again.',
+      );
+    }
+    final secret = _deviceSecrets[user.id];
+    if (secret != null) {
+      final signature = Hmac(
+        sha256,
+        utf8.encode(secret),
+      ).convert(utf8.encode('$sessionId:$token:$clientRequestId')).toString();
+      if (signature != deviceSignature) {
+        throw const AppException('Device signature is invalid.');
+      }
+    }
+    final existing = _attendance[sessionId]?[user.id];
+    if (existing != null) {
+      return PresentResult(
+        status: existing,
+        message: 'Attendance is already recorded.',
+        duplicate: true,
+      );
+    }
+    final late =
+        payload.step * session.ttlSeconds > session.lateAfterMinutes * 60;
+    final status = late ? AttendanceStatus.late : AttendanceStatus.present;
+    _attendance.putIfAbsent(sessionId, () => {})[user.id] = status;
+    _markedAt.putIfAbsent(sessionId, () => {})[user.id] = now;
+    _rssi.putIfAbsent(sessionId, () => {})[user.id] = rssi;
+    return PresentResult(
+      status: status,
+      message: late
+          ? 'Marked late. You checked in after the grace period.'
+          : 'Attendance recorded successfully.',
+    );
+  }
+
+  @override
+  Future<CourseAttendanceSummary> studentCourseSummary(String courseId) async {
+    final user = _requireUser();
+    if (!_isEnrolled(courseId, user.id)) {
+      throw const AppException('You are not enrolled in this course.');
+    }
+    final closed =
+        _sessions
+            .where((session) => session.courseId == courseId && !session.isOpen)
+            .toList()
+          ..sort((a, b) => a.startsAt.compareTo(b.startsAt));
+    var present = 0;
+    var late = 0;
+    var partial = 0;
+    final sessions = <StudentSessionStatus>[];
+    for (final session in closed) {
+      final status = _attendance[session.id]?[user.id];
+      if (status == AttendanceStatus.present) present++;
+      if (status == AttendanceStatus.late) late++;
+      if (status == AttendanceStatus.partial) partial++;
+      sessions.add(
+        StudentSessionStatus(
+          sessionId: session.id,
+          startsAt: session.startsAt,
+          status: status,
+        ),
+      );
+    }
+    final total = closed.length;
+    final percentage = total == 0
+        ? 0.0
+        : ((present + late + partial * 0.5) / total * 100).clamp(0, 100);
+    return CourseAttendanceSummary(
+      course: _withCount(_course(courseId)),
+      totalSessions: total,
+      presentCount: present,
+      lateCount: late,
+      absentCount: total - present - late - partial,
+      percentage: percentage.toDouble(),
+      threshold: 75,
+      sessions: sessions,
+    );
+  }
+
+  @override
+  Future<AppSettingsData> settings() async => const AppSettingsData(
+    attendanceThreshold: 75,
+    lateAfterMinutes: 10,
+    tokenTtlSeconds: 30,
+    offlineGraceSeconds: 300,
+    rssiThreshold: -70,
+  );
+
+  @override
+  Future<List<AppUser>> pendingUsers() async {
+    _requireAdmin();
+    return _users.values
+        .where((user) => user.status == AccountStatus.pending)
+        .toList()
+      ..sort((a, b) => a.fullName.compareTo(b.fullName));
+  }
+
+  @override
+  Future<void> approveUser(String userId) async {
+    _requireAdmin();
+    final user = _users[userId];
+    if (user == null) throw const AppException('User not found.');
+    _users[userId] = user.copyWith(status: AccountStatus.active);
+    _auditLog('user_approved', 'Approved ${user.fullName}.');
+  }
+
+  @override
+  Future<void> rejectUser(String userId) async {
+    _requireAdmin();
+    final user = _users[userId];
+    if (user == null) throw const AppException('User not found.');
+    _users[userId] = user.copyWith(status: AccountStatus.rejected);
+    _auditLog('user_rejected', 'Rejected ${user.fullName}.');
+  }
+
+  @override
+  Future<CsvImportResult> importValidStudentIds({
+    required String departmentId,
+    required String semesterId,
+    required List<ParsedStudentId> rows,
+  }) async {
+    _requireAdmin();
+    var inserted = 0;
+    var skipped = 0;
+    for (final row in rows) {
+      if (_validStudentIds.add(row.studentId)) {
+        inserted++;
+      } else {
+        skipped++;
+      }
+      final pending = _users.values.cast<AppUser?>().firstWhere(
+        (user) =>
+            user!.studentId == row.studentId &&
+            user.status == AccountStatus.pending,
+        orElse: () => null,
+      );
+      if (pending != null) {
+        _users[pending.id] = pending.copyWith(status: AccountStatus.active);
+        for (final course in _courses) {
+          if (course.departmentId == pending.departmentId &&
+              course.semesterId == pending.semesterId) {
+            _enrollments.putIfAbsent(course.id, () => {}).add(pending.id);
+          }
+        }
+      }
+    }
+    _auditLog(
+      'valid_ids_imported',
+      'Imported $inserted valid student IDs for ${_departments.firstWhere((d) => d.id == departmentId).code}.',
+    );
+    return CsvImportResult(
+      inserted: inserted,
+      updated: 0,
+      skipped: skipped,
+      errors: const [],
+    );
+  }
+
+  @override
+  Future<PromotionPreview> previewPromotion({
+    required String departmentId,
+    required String fromSemesterId,
+    required String toSemesterId,
+  }) async {
+    _requireAdmin();
+    final from = _semesters.firstWhere((s) => s.id == fromSemesterId);
+    final items =
+        _users.values
+            .where(
+              (user) =>
+                  user.isStudent &&
+                  user.departmentId == departmentId &&
+                  user.semesterId == fromSemesterId,
+            )
+            .map(
+              (user) => PromotionCandidate(
+                studentId: user.studentId,
+                name: user.fullName,
+                currentSemester: from.name,
+              ),
+            )
+            .toList()
+          ..sort((a, b) => a.studentId.compareTo(b.studentId));
+    return PromotionPreview(count: items.length, items: items);
+  }
+
+  @override
+  Future<int> promoteStudents({
+    required String departmentId,
+    required String fromSemesterId,
+    required String toSemesterId,
+  }) async {
+    _requireAdmin();
+    final to = _semesters.firstWhere((s) => s.id == toSemesterId);
+    var count = 0;
+    for (final user in _users.values.toList()) {
+      if (user.isStudent &&
+          user.departmentId == departmentId &&
+          user.semesterId == fromSemesterId) {
+        _users[user.id] = user.copyWith(
+          semesterId: to.id,
+          semesterName: to.name,
+        );
+        count++;
+      }
+    }
+    _auditLog(
+      'promotion',
+      'Promoted $count students to ${to.name}. Historical enrollments unchanged.',
+    );
+    return count;
+  }
+
+  @override
+  Future<List<DeviceRequest>> deviceRequests() async {
+    _requireAdmin();
+    return List.unmodifiable(_deviceRequests);
+  }
+
+  @override
+  Future<void> approveDevice(String deviceId) async {
+    _requireAdmin();
+    final index = _deviceRequests.indexWhere((item) => item.id == deviceId);
+    if (index < 0) throw const AppException('Device request not found.');
+    final request = _deviceRequests[index];
+    _deviceRequests[index] = DeviceRequest(
+      id: request.id,
+      userId: request.userId,
+      userName: request.userName,
+      studentId: request.studentId,
+      fingerprintHash: request.fingerprintHash,
+      platform: request.platform,
+      model: request.model,
+      status: 'approved',
+      requestedAt: request.requestedAt,
+    );
+    final user = _users[request.userId];
+    if (user != null) {
+      _users[user.id] = user.copyWith(deviceStatus: DeviceStatus.approved);
+      _boundFingerprints[user.id] = request.fingerprintHash;
+    }
+    _auditLog('device_approved', 'Approved device for ${request.userName}.');
+  }
+
+  @override
+  Future<void> revokeDevice(String deviceId) async {
+    _requireAdmin();
+    final index = _deviceRequests.indexWhere((item) => item.id == deviceId);
+    if (index < 0) throw const AppException('Device request not found.');
+    final request = _deviceRequests[index];
+    final user = _users[request.userId];
+    if (user != null) {
+      _users[user.id] = user.copyWith(deviceStatus: DeviceStatus.revoked);
+      _boundFingerprints.remove(user.id);
+      _deviceSecrets.remove(user.id);
+    }
+    _auditLog('device_revoked', 'Revoked device for ${request.userName}.');
+  }
+
+  @override
+  Future<List<AuditEntry>> auditLogs() async {
+    _requireAdmin();
+    return List.unmodifiable(_audit);
+  }
+}

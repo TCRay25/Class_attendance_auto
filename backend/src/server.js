@@ -1,3 +1,4 @@
+require('./utils/env.js');
 const http = require('node:http');
 const crypto = require('node:crypto');
 const { db } = require('./db/database');

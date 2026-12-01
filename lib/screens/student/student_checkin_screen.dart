@@ -1,345 +1,390 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import '../../localization/app_localizations.dart';
-import '../../models/course_model.dart';
-import '../../services/api_service.dart';
-import '../../services/geofence_service.dart';
-import '../../services/offline_sync_service.dart';
-import '../../models/offline_record_model.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/formatters.dart';
+import '../../core/localization.dart';
+import '../../core/theme.dart';
+import '../../models/domain.dart';
+import '../../services/app_state.dart';
+import '../../services/ble_scanner_service.dart';
+import '../common/widgets.dart';
 
 class StudentCheckInScreen extends StatefulWidget {
-  final CourseModel course;
-  final String sessionId;
+  const StudentCheckInScreen({super.key, required this.course});
 
-  const StudentCheckInScreen({
-    super.key,
-    required this.course,
-    required this.sessionId,
-  });
+  final Course course;
 
   @override
   State<StudentCheckInScreen> createState() => _StudentCheckInScreenState();
 }
 
-class _StudentCheckInScreenState extends State<StudentCheckInScreen>
-    with SingleTickerProviderStateMixin {
-  final _codeController = TextEditingController();
-  late AnimationController _laserController;
-  bool _isSubmitting = false;
-  String? _statusMessage;
-  bool _isSuccess = false;
-
-  // Anti-spoofing and proximity simulation toggles for interactive demonstration
-  bool _simulateMockGps = false;
-  bool _simulateFarDistance = false;
-  bool _simulateOffline = false;
+class _StudentCheckInScreenState extends State<StudentCheckInScreen> {
+  late final BleScannerService _scanner;
+  OpenSession? _open;
+  bool _loading = true;
+  bool _scanning = false;
+  bool _submitting = false;
+  String? _error;
+  BleSignal? _signal;
+  PresentResult? _result;
+  StreamSubscription<BleSignal>? _subscription;
+  Timer? _timeout;
 
   @override
   void initState() {
     super.initState();
-    _laserController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 2),
-    )..repeat(reverse: true);
+    _scanner = context.read<AppState>().scanner;
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final open = await context.read<AppState>().repository.openSession(
+        widget.course.id,
+      );
+      if (!mounted) return;
+      setState(() {
+        _open = open;
+        _loading = false;
+      });
+      if (open != null && context.read<AppState>().canCheckIn) {
+        unawaited(_start());
+      }
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error.toString();
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _start() async {
+    final open = _open;
+    if (open == null || _scanning || _submitting) return;
+    final app = context.read<AppState>();
+    if (!app.canCheckIn) {
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Device not approved'),
+          content: const Text(
+            'Bind this phone from Settings. An admin may need to approve the change first.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                Navigator.pop(context);
+                try {
+                  await app.bindDevice();
+                } catch (error) {
+                  if (context.mounted) await showError(context, error);
+                }
+              },
+              child: const Text('Bind'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    setState(() {
+      _error = null;
+      _result = null;
+      _signal = null;
+      _scanning = true;
+    });
+    try {
+      await _subscription?.cancel();
+      _subscription = app.scanner.signals.listen(_onSignal);
+      await app.scanner.start(
+        sessionShortId: open.session.shortId,
+        threshold: open.session.rssiThreshold,
+      );
+      _timeout?.cancel();
+      _timeout = Timer(const Duration(minutes: 2), () async {
+        await app.scanner.stop();
+        if (!mounted) return;
+        setState(() {
+          _scanning = false;
+          if (_result == null && _error == null) {
+            _error =
+                'No teacher signal found. Ask the teacher to keep the '
+                'session open and try again.';
+          }
+        });
+      });
+    } catch (error) {
+      await _stopScan();
+      if (!mounted) return;
+      setState(() {
+        _scanning = false;
+        _error = error.toString();
+      });
+    }
+  }
+
+  Future<void> _onSignal(BleSignal signal) async {
+    if (!mounted) return;
+    setState(() => _signal = signal);
+  }
+
+  Future<void> _submitPresent() async {
+    final signal = _signal;
+    final open = _open;
+    if (signal == null || !signal.qualified || open == null || _submitting || _result != null) {
+      return;
+    }
+    setState(() => _submitting = true);
+    final app = context.read<AppState>();
+    await app.scanner.stop();
+    _timeout?.cancel();
+    try {
+      final result = await app.checkIn(
+        sessionId: open.session.id,
+        token: signal.token,
+        rssi: signal.smoothedRssi,
+      );
+      if (!mounted) return;
+      setState(() {
+        _result = result;
+        _scanning = false;
+        _submitting = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error.toString();
+        _scanning = false;
+        _submitting = false;
+      });
+    }
+  }
+
+  Future<void> _stopScan() async {
+    _timeout?.cancel();
+    await _subscription?.cancel();
+    _subscription = null;
+    await _scanner.stop();
   }
 
   @override
   void dispose() {
-    _laserController.dispose();
-    _codeController.dispose();
+    _timeout?.cancel();
+    _subscription?.cancel();
+    _scanner.stop();
     super.dispose();
-  }
-
-  void _submitCheckIn(String tokenOrCode) async {
-    final cleanCode = tokenOrCode.trim();
-    if (cleanCode.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please scan QR or enter the 6-digit code')),
-      );
-      return;
-    }
-
-    setState(() {
-      _isSubmitting = true;
-      _statusMessage = null;
-    });
-
-    // Determine simulated GPS coordinates
-    final double userLat = _simulateFarDistance
-        ? GeofenceService.defaultLat + 0.05 // ~5.5 km away
-        : GeofenceService.defaultLat + 0.0001; // ~15m away
-    final double userLon = _simulateFarDistance
-        ? GeofenceService.defaultLon + 0.05
-        : GeofenceService.defaultLon + 0.0001;
-
-    final gpsPayload = {
-      'latitude': userLat,
-      'longitude': userLon,
-      'accuracy': 8.5,
-      'is_mock': _simulateMockGps,
-    };
-
-    // If simulating offline network failure, save directly to queue
-    if (_simulateOffline) {
-      await Future.delayed(const Duration(milliseconds: 600));
-      final offlineRecord = OfflineRecordModel(
-        id: 'off-${DateTime.now().millisecondsSinceEpoch}',
-        sessionId: widget.sessionId,
-        courseTitle: widget.course.title,
-        tokenOrShortCode: cleanCode,
-        gps: gpsPayload,
-        timestampMs: DateTime.now().millisecondsSinceEpoch,
-      );
-      OfflineSyncService().addRecord(offlineRecord);
-
-      if (mounted) {
-        setState(() {
-          _isSubmitting = false;
-          _isSuccess = true;
-          _statusMessage = '⚠️ No network connection. Attendance safely queued in offline storage. Will auto-sync when connected.';
-        });
-      }
-      return;
-    }
-
-    // Attempt live server verification
-    try {
-      final user = ApiService().currentUser;
-      final deviceUuid = user?.boundDevice?['device_uuid'] ?? 'gstu-phone-uuid-001';
-
-      final res = await ApiService().checkIn(
-        sessionId: widget.sessionId,
-        deviceUuid: deviceUuid,
-        tokenOrShortCode: cleanCode,
-        gps: gpsPayload,
-      );
-
-      if (!mounted) return;
-      setState(() {
-        _isSuccess = res['success'] == true;
-        _statusMessage = res['message'] ?? 'Attendance verified.';
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _isSuccess = false;
-        _statusMessage = e.toString().replaceAll('Exception: ', '');
-      });
-    } finally {
-      if (mounted) setState(() => _isSubmitting = false);
-    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final language = context.watch<AppState>().language;
+    final session = _open?.session;
     return Scaffold(
-      backgroundColor: const Color(0xFF0F172A),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF1E293B),
-        foregroundColor: Colors.white,
         title: Text(widget.course.code),
+        actions: const [AppMenu()],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            // Scanner Viewfinder Area
-            Container(
-              height: 240,
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: Colors.black45,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: Colors.tealAccent.withOpacity(0.5), width: 2),
-              ),
-              child: Stack(
-                children: [
-                  Center(
-                    child: Container(
-                      width: 170,
-                      height: 170,
-                      decoration: BoxDecoration(
-                        border: Border.all(color: Colors.white30, width: 1),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: const [
-                          Icon(Icons.qr_code_scanner, size: 48, color: Colors.tealAccent),
-                          SizedBox(height: 8),
-                          Text('Align Dynamic QR', style: TextStyle(color: Colors.white70, fontSize: 12)),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  // Animated Scanning Laser Bar
-                  AnimatedBuilder(
-                    animation: _laserController,
-                    builder: (context, child) {
-                      return Positioned(
-                        top: 35 + (_laserController.value * 165),
-                        left: 40,
-                        right: 40,
-                        child: Container(
-                          height: 3,
-                          decoration: BoxDecoration(
-                            color: Colors.tealAccent,
-                            boxShadow: [
-                              BoxShadow(color: Colors.tealAccent.withOpacity(0.8), blurRadius: 8, spreadRadius: 1),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 20),
-
-            // 6-Digit Manual Code Entry Field
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: const Color(0xFF1E293B),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    AppLocalizations.tr('enter_code'),
-                    style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
+        children: [
+          SectionCard(
+            title: widget.course.title,
+            subtitle: '${widget.course.schedule} · Room ${widget.course.room}',
+            child: _loading
+                ? const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 28),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                : _open == null
+                ? const EmptyState(
+                    icon: Icons.event_busy_outlined,
+                    message: 'No active attendance session for this course.',
+                  )
+                : Column(
                     children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _codeController,
-                          keyboardType: TextInputType.number,
-                          maxLength: 6,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 24,
-                            letterSpacing: 6,
-                            fontWeight: FontWeight.bold,
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.sensors_rounded,
+                            color: AppColors.present,
                           ),
-                          decoration: InputDecoration(
-                            counterText: '',
-                            hintText: '000000',
-                            hintStyle: TextStyle(color: Colors.white.withOpacity(0.2)),
-                            filled: true,
-                            fillColor: const Color(0xFF0F172A),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10),
-                              borderSide: BorderSide(color: Colors.teal.shade700),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Live since ${Fmt.time(session!.startsAt)}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
-                        ),
+                          StatusPill(
+                            status: AttendanceStatus.present,
+                            label: L10n.t('active_session', language),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 12),
-                      ElevatedButton(
-                        onPressed: _isSubmitting ? null : () => _submitCheckIn(_codeController.text),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.tealAccent.shade700,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                        child: _isSubmitting
-                            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                            : const Text('Verify', style: TextStyle(fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Teacher token rotates every ${session.ttlSeconds}s. '
+                        'Move within a few metres of the teacher.',
+                        style: const TextStyle(color: Colors.black54),
                       ),
                     ],
                   ),
-                ],
-              ),
+          ),
+          const SizedBox(height: 18),
+          if (_error != null) ...[
+            InfoBanner(
+              message: _error!,
+              icon: Icons.error_outline_rounded,
+              color: Colors.red,
             ),
-
-            const SizedBox(height: 16),
-
-            // Status / Result Feedback Banner
-            if (_statusMessage != null) ...[
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: _isSuccess ? Colors.green.shade900.withOpacity(0.5) : Colors.red.shade900.withOpacity(0.5),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: _isSuccess ? Colors.greenAccent : Colors.redAccent),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      _isSuccess ? Icons.check_circle : Icons.error_outline,
-                      color: _isSuccess ? Colors.greenAccent : Colors.redAccent,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        _statusMessage!,
-                        style: TextStyle(color: _isSuccess ? Colors.greenAccent : Colors.redAccent, fontSize: 13),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-            ],
-
-            // Sensor & Anti-Spoofing Diagnostic Toggles (For Test & Verification)
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: const Color(0xFF1E293B),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    '🛡️ Security & Sensor Diagnostics',
-                    style: TextStyle(color: Colors.grey, fontSize: 12, fontWeight: FontWeight.bold),
-                  ),
-                  const Divider(color: Colors.white12),
-                  SwitchListTile(
-                    dense: true,
-                    title: const Text('Simulate Outside Geofence', style: TextStyle(color: Colors.white, fontSize: 13)),
-                    subtitle: Text(
-                      _simulateFarDistance ? 'Location: 5.5km away (Should fail)' : 'Location: Room 402 (~15m)',
-                      style: TextStyle(color: _simulateFarDistance ? Colors.redAccent : Colors.greenAccent, fontSize: 11),
-                    ),
-                    value: _simulateFarDistance,
-                    onChanged: (val) => setState(() => _simulateFarDistance = val),
-                  ),
-                  SwitchListTile(
-                    dense: true,
-                    title: const Text('Simulate Mock Location (Fake GPS)', style: TextStyle(color: Colors.white, fontSize: 13)),
-                    subtitle: Text(
-                      _simulateMockGps ? 'Fake GPS flag: True (Should fail)' : 'Fake GPS flag: False',
-                      style: TextStyle(color: _simulateMockGps ? Colors.redAccent : Colors.greenAccent, fontSize: 11),
-                    ),
-                    value: _simulateMockGps,
-                    onChanged: (val) => setState(() => _simulateMockGps = val),
-                  ),
-                  SwitchListTile(
-                    dense: true,
-                    title: const Text('Simulate Offline Mode', style: TextStyle(color: Colors.white, fontSize: 13)),
-                    subtitle: Text(
-                      _simulateOffline ? 'Network: Disconnected (Will queue locally)' : 'Network: Connected',
-                      style: TextStyle(color: _simulateOffline ? Colors.amberAccent : Colors.greenAccent, fontSize: 11),
-                    ),
-                    value: _simulateOffline,
-                    onChanged: (val) => setState(() => _simulateOffline = val),
-                  ),
-                ],
-              ),
-            ),
+            const SizedBox(height: 14),
           ],
-        ),
+          if (_result != null) ...[
+            _ResultCard(result: _result!),
+            const SizedBox(height: 14),
+          ],
+          if (_open != null && _result == null) ...[
+            Center(
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 300),
+                width: _scanning ? 190 : 156,
+                height: _scanning ? 190 : 156,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: (_signal?.qualified ?? false)
+                      ? AppColors.present.withValues(alpha: 0.12)
+                      : AppColors.primary.withValues(alpha: 0.08),
+                  border: Border.all(
+                    color: (_signal?.qualified ?? false)
+                        ? AppColors.present
+                        : AppColors.primary.withValues(alpha: 0.25),
+                    width: 2,
+                  ),
+                ),
+                child: Icon(
+                  _submitting
+                      ? Icons.verified_rounded
+                      : _scanning
+                      ? Icons.bluetooth_searching_rounded
+                      : Icons.bluetooth_rounded,
+                  size: 64,
+                  color: (_signal?.qualified ?? false)
+                      ? AppColors.present
+                      : AppColors.primary,
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              _submitting
+                  ? 'Verifying attendance…'
+                  : _scanning
+                  ? (_signal == null
+                        ? L10n.t('scanning', language)
+                        : _signal!.qualified
+                        ? L10n.t('ready_to_mark', language)
+                        : L10n.t('outside_classroom', language))
+                  : 'Tap Scan to detect classroom BLE signal',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 16,
+                color: (_signal?.qualified ?? false)
+                    ? AppColors.present
+                    : AppColors.ink,
+              ),
+            ),
+            if (_signal != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Signal ${_signal!.smoothedRssi} dBm · Threshold ${session?.rssiThreshold ?? -70} dBm',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: AppColors.muted, fontSize: 12),
+              ),
+            ],
+            const SizedBox(height: 20),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: (_signal?.qualified ?? false)
+                    ? AppColors.present
+                    : Colors.grey.shade300,
+                foregroundColor: (_signal?.qualified ?? false)
+                    ? Colors.white
+                    : Colors.black45,
+              ),
+              onPressed: (_signal?.qualified ?? false) && !_submitting
+                  ? _submitPresent
+                  : null,
+              icon: const Icon(Icons.check_circle_rounded),
+              label: Text(L10n.t('mark_present', language)),
+            ),
+            const SizedBox(height: 10),
+            if (!_scanning)
+              OutlinedButton.icon(
+                onPressed: _submitting ? null : _start,
+                icon: const Icon(Icons.bluetooth_searching_rounded),
+                label: Text(L10n.t('check_in_now', language)),
+              ),
+            if (_scanning) ...[
+              const SizedBox(height: 10),
+              TextButton(
+                onPressed: () async {
+                  await _stopScan();
+                  if (!mounted) return;
+                  setState(() => _scanning = false);
+                },
+                child: Text(L10n.t('cancel', language)),
+              ),
+            ],
+          ],
+          const SizedBox(height: 16),
+          const InfoBanner(
+            message: 'Keep this screen open while scanning. Weak or missing signal usually means you are too far from the teacher.',
+            icon: Icons.info_outline_rounded,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ResultCard extends StatelessWidget {
+  const _ResultCard({required this.result});
+
+  final PresentResult result;
+
+  @override
+  Widget build(BuildContext context) {
+    final success = result.status != AttendanceStatus.absent;
+    final color = result.queued
+        ? AppColors.accent
+        : success
+        ? AppColors.present
+        : AppColors.absent;
+    return InfoBanner(
+      message: result.message,
+      icon: result.queued
+          ? Icons.cloud_upload_outlined
+          : success
+          ? Icons.check_circle_outline_rounded
+          : Icons.error_outline_rounded,
+      color: color,
+      action: TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Done'),
       ),
     );
   }

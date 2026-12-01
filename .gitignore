@@ -1,6 +1,9 @@
 # Miscellaneous
 .env
 *.env
+env.json
+service-account*.json
+google-service-account*.json
 *.class
 *.log
 *.pyc
@@ -29,6 +32,7 @@ migrate_working_dir/
 **/doc/api/
 **/ios/Flutter/.last_build_id
 .dart_tool/
+.dart_cache/
 .flutter-plugins-dependencies
 .pub-cache/
 .pub/
