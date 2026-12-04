@@ -24,17 +24,12 @@ class AppConfig {
     defaultValue: 0,
   );
 
-  static const String bleServiceUuid = '0000a7b0-0000-1000-8000-00805f9b34fb';
-  static const String bleAdvertisedServiceUuid = 'A7B0';
-  static const int bleManufacturerId = 0xFFFF;
-  static const int tokenVersion = 0xA7;
-
-  static const int tokenTtlSeconds = 30;
   static const int offlineGraceSeconds = 300;
-  static const int rssiThreshold = -70;
   static const int lateAfterMinutes = 10;
   static const int attendanceThreshold = 75;
   static const int maxSessionHours = 3;
+  static const double defaultMinConfidenceScore = 0.65;
+  static const int defaultRssiToleranceDb = 12;
 
   static const bool _forceDemo = bool.fromEnvironment('DEMO_MODE');
 

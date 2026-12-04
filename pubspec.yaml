@@ -1,8 +1,6 @@
 name: gstu_attendence
-description: "GSTU Smart Attendance: BLE-assisted attendance with Supabase."
-# The following line prevents the package from being accidentally published to
-# pub.dev using `flutter pub publish`. This is preferred for private packages.
-publish_to: 'none' # Remove this line if you wish to publish to pub.dev
+description: "GSTU Smart Attendance: Room-based indoor attendance with Supabase."
+publish_to: 'none'
 
 version: 1.0.0+1
 
@@ -17,8 +15,6 @@ dependencies:
   flutter_launcher_icons: ^0.14.4
   supabase_flutter: ^2.18.3
   provider: ^6.1.5+1
-  flutter_blue_plus: ^1.34.5
-  flutter_ble_peripheral: ^3.2.0
   permission_handler: ^13.0.2
   shared_preferences: ^2.5.6
   flutter_secure_storage: ^11.2.0
@@ -42,7 +38,6 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
-
 
   flutter_lints: ^6.0.0
 

@@ -1,14 +1,12 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/formatters.dart';
+import '../../core/indoor_locator.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../models/domain.dart';
 import '../../services/app_state.dart';
-import '../../services/ble_scanner_service.dart';
 import '../common/widgets.dart';
 
 class StudentCheckInScreen extends StatefulWidget {
@@ -21,21 +19,18 @@ class StudentCheckInScreen extends StatefulWidget {
 }
 
 class _StudentCheckInScreenState extends State<StudentCheckInScreen> {
-  late final BleScannerService _scanner;
   OpenSession? _open;
-  bool _loading = true;
-  bool _scanning = false;
-  bool _submitting = false;
-  String? _error;
-  BleSignal? _signal;
+  HardwareCapabilities? _capabilities;
+  IndoorEvaluationResult? _evaluation;
   PresentResult? _result;
-  StreamSubscription<BleSignal>? _subscription;
-  Timer? _timeout;
+  bool _loading = true;
+  bool _detecting = false;
+  bool _consentGranted = false;
+  String? _error;
 
   @override
   void initState() {
     super.initState();
-    _scanner = context.read<AppState>().scanner;
     _load();
   }
 
@@ -45,17 +40,16 @@ class _StudentCheckInScreenState extends State<StudentCheckInScreen> {
       _error = null;
     });
     try {
-      final open = await context.read<AppState>().repository.openSession(
-        widget.course.id,
-      );
+      final app = context.read<AppState>();
+      final open = await app.repository.openSession(widget.course.id);
+      final caps = await app.indoorPositioning.getCapabilities();
       if (!mounted) return;
       setState(() {
         _open = open;
+        _capabilities = caps;
+        _consentGranted = caps.locationPermissionGranted;
         _loading = false;
       });
-      if (open != null && context.read<AppState>().canCheckIn) {
-        unawaited(_start());
-      }
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -65,17 +59,18 @@ class _StudentCheckInScreenState extends State<StudentCheckInScreen> {
     }
   }
 
-  Future<void> _start() async {
+  Future<void> _detectAndSubmit() async {
     final open = _open;
-    if (open == null || _scanning || _submitting) return;
+    if (open == null || _detecting) return;
     final app = context.read<AppState>();
+
     if (!app.canCheckIn) {
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Device not approved'),
           content: const Text(
-            'Bind this phone from Settings. An admin may need to approve the change first.',
+            'Bind this phone from your Profile first. An admin may need to approve the change.',
           ),
           actions: [
             TextButton(
@@ -98,98 +93,128 @@ class _StudentCheckInScreenState extends State<StudentCheckInScreen> {
       );
       return;
     }
+
+    if (!_consentGranted) {
+      final agreed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Location Consent Required'),
+          content: Text(
+            'To verify your presence inside Room ${open.room?.code ?? widget.course.room}, '
+            'this app will read Wi-Fi RTT/AP signals and coarse location only during this active '
+            'attendance check. Location is never tracked outside attendance sessions.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Decline'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Allow & Detect'),
+            ),
+          ],
+        ),
+      );
+      if (agreed != true) return;
+      setState(() => _consentGranted = true);
+    }
+
     setState(() {
+      _detecting = true;
       _error = null;
       _result = null;
-      _signal = null;
-      _scanning = true;
+      _evaluation = null;
     });
+
     try {
-      await _subscription?.cancel();
-      _subscription = app.scanner.signals.listen(_onSignal);
-      await app.scanner.start(
-        sessionShortId: open.session.shortId,
-        threshold: open.session.rssiThreshold,
+      final caps = await app.indoorPositioning.requestPermissions();
+      if (!mounted) return;
+      setState(() => _capabilities = caps);
+
+      final probe = await app.indoorPositioning.captureProbe();
+      final room = open.room;
+      Building? building;
+      List<Room> siblingRooms = const [];
+      List<RoomAccessPoint> floorAps = const [];
+      final fingerprintsByRoom = <String, List<RoomWifiFingerprint>>{};
+
+      if (room != null) {
+        final bldgs = await app.repository.buildings();
+        building = bldgs.cast<Building?>().firstWhere(
+          (b) => b?.id == room.buildingId,
+          orElse: () => null,
+        );
+        siblingRooms = await app.repository.rooms(
+          buildingId: room.buildingId,
+          floorId: room.floorId,
+        );
+        floorAps = await app.repository.roomAccessPoints(room.floorId);
+        for (final sibling in siblingRooms) {
+          fingerprintsByRoom[sibling.id] = await app.repository.roomFingerprints(
+            sibling.id,
+          );
+        }
+      }
+
+      final evaluation = room == null
+          ? IndoorEvaluationResult(
+              presenceState: DevicePresenceState.uncertain,
+              positioningMethod: 'uncalibrated',
+              confidenceScore: 0.2,
+              explanation:
+                  'No digital classroom geometry is linked to this course yet. Routed to Teacher Review.',
+              signalSummary: {
+                if (probe.limitationNote.isNotEmpty)
+                  'limitation_note': probe.limitationNote,
+              },
+            )
+          : IndoorLocator.evaluate(
+              targetRoom: room,
+              building: building,
+              siblingRoomsOnFloor: siblingRooms,
+              floorAccessPoints: floorAps,
+              floorFingerprintsByRoom: fingerprintsByRoom,
+              probe: probe,
+              config: app.indoorConfig,
+            );
+
+      final submitResult = await app.submitRoomCheckIn(
+        session: open.session,
+        targetRoom: room,
+        probe: probe,
+        evaluation: evaluation,
       );
-      _timeout?.cancel();
-      _timeout = Timer(const Duration(minutes: 2), () async {
-        await app.scanner.stop();
-        if (!mounted) return;
-        setState(() {
-          _scanning = false;
-          if (_result == null && _error == null) {
-            _error =
-                'No teacher signal found. Ask the teacher to keep the '
-                'session open and try again.';
-          }
-        });
+
+      if (!mounted) return;
+      setState(() {
+        _evaluation = evaluation;
+        _result = submitResult;
+        _detecting = false;
       });
     } catch (error) {
-      await _stopScan();
-      if (!mounted) return;
-      setState(() {
-        _scanning = false;
-        _error = error.toString();
-      });
-    }
-  }
-
-  Future<void> _onSignal(BleSignal signal) async {
-    if (!mounted) return;
-    setState(() => _signal = signal);
-  }
-
-  Future<void> _submitPresent() async {
-    final signal = _signal;
-    final open = _open;
-    if (signal == null || !signal.qualified || open == null || _submitting || _result != null) {
-      return;
-    }
-    setState(() => _submitting = true);
-    final app = context.read<AppState>();
-    await app.scanner.stop();
-    _timeout?.cancel();
-    try {
-      final result = await app.checkIn(
-        sessionId: open.session.id,
-        token: signal.token,
-        rssi: signal.smoothedRssi,
-      );
-      if (!mounted) return;
-      setState(() {
-        _result = result;
-        _scanning = false;
-        _submitting = false;
-      });
-    } catch (error) {
       if (!mounted) return;
       setState(() {
         _error = error.toString();
-        _scanning = false;
-        _submitting = false;
+        _detecting = false;
       });
     }
-  }
-
-  Future<void> _stopScan() async {
-    _timeout?.cancel();
-    await _subscription?.cancel();
-    _subscription = null;
-    await _scanner.stop();
   }
 
   @override
   void dispose() {
-    _timeout?.cancel();
-    _subscription?.cancel();
-    _scanner.stop();
+    context.read<AppState>().indoorPositioning.stopDetection();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final language = context.watch<AppState>().language;
+    final app = context.watch<AppState>();
+    final language = app.language;
     final session = _open?.session;
+    final room = _open?.room;
+    final isDetectingLive = _detecting || app.indoorPositioning.isDetecting;
+
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.course.code),
@@ -198,9 +223,19 @@ class _StudentCheckInScreenState extends State<StudentCheckInScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
         children: [
+          if (isDetectingLive) ...[
+            InfoBanner(
+              message: L10n.t('detecting_location', language),
+              icon: Icons.radar_rounded,
+              color: AppColors.primary,
+            ),
+            const SizedBox(height: 12),
+          ],
           SectionCard(
             title: widget.course.title,
-            subtitle: '${widget.course.schedule} · Room ${widget.course.room}',
+            subtitle: room != null
+                ? '${room.buildingName} · ${room.floorName} · Room ${room.code}'
+                : '${widget.course.schedule} · Room ${widget.course.room}',
             child: _loading
                 ? const Padding(
                     padding: EdgeInsets.symmetric(vertical: 28),
@@ -212,11 +247,12 @@ class _StudentCheckInScreenState extends State<StudentCheckInScreen> {
                     message: 'No active attendance session for this course.',
                   )
                 : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
                         children: [
                           const Icon(
-                            Icons.sensors_rounded,
+                            Icons.meeting_room_outlined,
                             color: AppColors.present,
                           ),
                           const SizedBox(width: 8),
@@ -234,16 +270,29 @@ class _StudentCheckInScreenState extends State<StudentCheckInScreen> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Teacher token rotates every ${session.ttlSeconds}s. '
-                        'Move within a few metres of the teacher.',
-                        style: const TextStyle(color: Colors.black54),
-                      ),
+                      if (room != null) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          'Room dimensions: ${room.widthM}m × ${room.lengthM}m × ${room.heightM}m · Mode: ${room.positioningMode}',
+                          style: const TextStyle(
+                            color: AppColors.muted,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
           ),
-          const SizedBox(height: 18),
+          if (_capabilities != null &&
+              _capabilities!.limitationReason.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            InfoBanner(
+              message: 'Hardware note: ${_capabilities!.limitationReason}',
+              icon: Icons.perm_device_information_rounded,
+              color: AppColors.late,
+            ),
+          ],
+          const SizedBox(height: 14),
           if (_error != null) ...[
             InfoBanner(
               message: _error!,
@@ -253,107 +302,53 @@ class _StudentCheckInScreenState extends State<StudentCheckInScreen> {
             const SizedBox(height: 14),
           ],
           if (_result != null) ...[
-            _ResultCard(result: _result!),
+            _ResultCard(result: _result!, evaluation: _evaluation),
             const SizedBox(height: 14),
           ],
           if (_open != null && _result == null) ...[
             Center(
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 300),
-                width: _scanning ? 190 : 156,
-                height: _scanning ? 190 : 156,
+                width: isDetectingLive ? 184 : 152,
+                height: isDetectingLive ? 184 : 152,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: (_signal?.qualified ?? false)
-                      ? AppColors.present.withValues(alpha: 0.12)
-                      : AppColors.primary.withValues(alpha: 0.08),
+                  color: AppColors.primary.withValues(alpha: 0.08),
                   border: Border.all(
-                    color: (_signal?.qualified ?? false)
-                        ? AppColors.present
-                        : AppColors.primary.withValues(alpha: 0.25),
+                    color: AppColors.primary.withValues(alpha: 0.30),
                     width: 2,
                   ),
                 ),
                 child: Icon(
-                  _submitting
-                      ? Icons.verified_rounded
-                      : _scanning
-                      ? Icons.bluetooth_searching_rounded
-                      : Icons.bluetooth_rounded,
-                  size: 64,
-                  color: (_signal?.qualified ?? false)
-                      ? AppColors.present
-                      : AppColors.primary,
+                  isDetectingLive
+                      ? Icons.radar_rounded
+                      : Icons.my_location_rounded,
+                  size: 62,
+                  color: AppColors.primary,
                 ),
               ),
             ),
             const SizedBox(height: 18),
             Text(
-              _submitting
-                  ? 'Verifying attendance…'
-                  : _scanning
-                  ? (_signal == null
-                        ? L10n.t('scanning', language)
-                        : _signal!.qualified
-                        ? L10n.t('ready_to_mark', language)
-                        : L10n.t('outside_classroom', language))
-                  : 'Tap Scan to detect classroom BLE signal',
+              isDetectingLive
+                  ? L10n.t('detecting_location', language)
+                  : 'Verify classroom presence to send your device probe',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                fontSize: 16,
-                color: (_signal?.qualified ?? false)
-                    ? AppColors.present
-                    : AppColors.ink,
-              ),
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
             ),
-            if (_signal != null) ...[
-              const SizedBox(height: 6),
-              Text(
-                'Signal ${_signal!.smoothedRssi} dBm · Threshold ${session?.rssiThreshold ?? -70} dBm',
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: AppColors.muted, fontSize: 12),
-              ),
-            ],
-            const SizedBox(height: 20),
+            const SizedBox(height: 18),
             FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: (_signal?.qualified ?? false)
-                    ? AppColors.present
-                    : Colors.grey.shade300,
-                foregroundColor: (_signal?.qualified ?? false)
-                    ? Colors.white
-                    : Colors.black45,
-              ),
-              onPressed: (_signal?.qualified ?? false) && !_submitting
-                  ? _submitPresent
-                  : null,
-              icon: const Icon(Icons.check_circle_rounded),
-              label: Text(L10n.t('mark_present', language)),
+              onPressed: isDetectingLive ? null : _detectAndSubmit,
+              icon: const Icon(Icons.my_location_rounded),
+              label: Text(L10n.t('check_in_now', language)),
             ),
-            const SizedBox(height: 10),
-            if (!_scanning)
-              OutlinedButton.icon(
-                onPressed: _submitting ? null : _start,
-                icon: const Icon(Icons.bluetooth_searching_rounded),
-                label: Text(L10n.t('check_in_now', language)),
-              ),
-            if (_scanning) ...[
-              const SizedBox(height: 10),
-              TextButton(
-                onPressed: () async {
-                  await _stopScan();
-                  if (!mounted) return;
-                  setState(() => _scanning = false);
-                },
-                child: Text(L10n.t('cancel', language)),
-              ),
-            ],
           ],
           const SizedBox(height: 16),
           const InfoBanner(
-            message: 'Keep this screen open while scanning. Weak or missing signal usually means you are too far from the teacher.',
-            icon: Icons.info_outline_rounded,
+            message:
+                'Attendance is finalized by your teacher after reviewing verified room presence. '
+                'Location is checked only when you start detection.',
+            icon: Icons.privacy_tip_outlined,
           ),
         ],
       ),
@@ -362,29 +357,52 @@ class _StudentCheckInScreenState extends State<StudentCheckInScreen> {
 }
 
 class _ResultCard extends StatelessWidget {
-  const _ResultCard({required this.result});
+  const _ResultCard({required this.result, this.evaluation});
 
   final PresentResult result;
+  final IndoorEvaluationResult? evaluation;
 
   @override
   Widget build(BuildContext context) {
-    final success = result.status != AttendanceStatus.absent;
     final color = result.queued
         ? AppColors.accent
-        : success
+        : result.presenceState == DevicePresenceState.detected
         ? AppColors.present
+        : result.presenceState == DevicePresenceState.uncertain
+        ? AppColors.late
         : AppColors.absent;
-    return InfoBanner(
-      message: result.message,
-      icon: result.queued
-          ? Icons.cloud_upload_outlined
-          : success
-          ? Icons.check_circle_outline_rounded
-          : Icons.error_outline_rounded,
-      color: color,
-      action: TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Done'),
+    return SectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              PresencePill(state: result.presenceState),
+              const SizedBox(width: 8),
+              Text(
+                '${result.positioningMethod} · ${(result.confidenceScore * 100).round()}%',
+                style: const TextStyle(color: AppColors.muted, fontSize: 12),
+              ),
+              const Spacer(),
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Done'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            result.message,
+            style: TextStyle(color: color, fontWeight: FontWeight.w700),
+          ),
+          if (evaluation != null && evaluation!.explanation.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              evaluation!.explanation,
+              style: const TextStyle(color: AppColors.muted, fontSize: 12),
+            ),
+          ],
+        ],
       ),
     );
   }

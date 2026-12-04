@@ -1,5 +1,362 @@
 package com.example.gstu_attendence
 
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.pm.PackageManager
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.location.Location
+import android.location.LocationManager
+import android.net.wifi.ScanResult
+import android.net.wifi.WifiManager
+import android.net.wifi.rtt.RangingRequest
+import android.net.wifi.rtt.RangingResult
+import android.net.wifi.rtt.RangingResultCallback
+import android.net.wifi.rtt.WifiRttManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : FlutterActivity()
+class MainActivity : FlutterActivity() {
+    companion object {
+        private const val CHANNEL = "gstu.smart_attendance/indoor_location"
+        private const val PERMISSION_REQUEST_CODE = 4207
+    }
+
+    private var pendingPermissionResult: MethodChannel.Result? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getCapabilities" -> result.success(buildCapabilities())
+                    "requestPermissions" -> requestIndoorPermissions(result)
+                    "probeIndoorLocation" -> runIndoorProbe(result)
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun requiredPermissions(): Array<String> {
+        val list = mutableListOf(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            list.add(Manifest.permission.NEARBY_WIFI_DEVICES)
+        }
+        return list.toTypedArray()
+    }
+
+    private fun hasFineLocationPermission(): Boolean {
+        return ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun hasNearbyWifiPermission(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.NEARBY_WIFI_DEVICES
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
+
+    private fun buildCapabilities(): Map<String, Any> {
+        val pm = packageManager
+        val wifiSupported = pm.hasSystemFeature(PackageManager.FEATURE_WIFI)
+        val rttSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+            pm.hasSystemFeature(PackageManager.FEATURE_WIFI_RTT)
+        val locationSupported = pm.hasSystemFeature(PackageManager.FEATURE_LOCATION)
+
+        val wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+        val wifiEnabled = wifiManager?.isWifiEnabled == true
+
+        val locationManager = applicationContext.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        val locationEnabled = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            locationManager?.isLocationEnabled == true
+        } else {
+            locationManager?.isProviderEnabled(LocationManager.GPS_PROVIDER) == true ||
+                locationManager?.isProviderEnabled(LocationManager.NETWORK_PROVIDER) == true
+        }
+
+        val sensorManager = applicationContext.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        val barometerSupported = sensorManager?.getDefaultSensor(Sensor.TYPE_PRESSURE) != null
+
+        val fineGranted = hasFineLocationPermission()
+        val nearbyGranted = hasNearbyWifiPermission()
+
+        val reasons = mutableListOf<String>()
+        if (!wifiSupported) reasons.add("Wi-Fi hardware unavailable")
+        if (!wifiEnabled) reasons.add("Wi-Fi is turned off")
+        if (!rttSupported) reasons.add("Wi-Fi RTT (802.11mc) not supported by this phone")
+        if (!locationEnabled) reasons.add("Device Location service is disabled")
+        if (!fineGranted) reasons.add("Precise location permission not granted")
+
+        return mapOf(
+            "platform" to "android",
+            "wifi_supported" to wifiSupported,
+            "wifi_enabled" to wifiEnabled,
+            "rtt_supported" to rttSupported,
+            "location_supported" to locationSupported,
+            "location_enabled" to locationEnabled,
+            "location_permission_granted" to fineGranted,
+            "nearby_wifi_permission_granted" to nearbyGranted,
+            "barometer_supported" to barometerSupported,
+            "limitation_reason" to reasons.joinToString("; ")
+        )
+    }
+
+    private fun requestIndoorPermissions(result: MethodChannel.Result) {
+        val perms = requiredPermissions()
+        val allGranted = perms.all {
+            ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
+        }
+        if (allGranted) {
+            result.success(buildCapabilities())
+            return
+        }
+        pendingPermissionResult?.error("cancelled", "Superseded by new permission request", null)
+        pendingPermissionResult = result
+        ActivityCompat.requestPermissions(this, perms, PERMISSION_REQUEST_CODE)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        if (requestCode == PERMISSION_REQUEST_CODE) {
+            val callback = pendingPermissionResult
+            pendingPermissionResult = null
+            callback?.success(buildCapabilities())
+            return
+        }
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun runIndoorProbe(result: MethodChannel.Result) {
+        val capabilities = buildCapabilities()
+        if (!hasFineLocationPermission()) {
+            result.error("permission_denied", "Precise location permission is required for indoor detection.", null)
+            return
+        }
+
+        val notes = mutableListOf<String>()
+        val wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+        val locationManager = applicationContext.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+
+        // Coarse GPS / Network fix
+        var bestLocation: Location? = null
+        try {
+            val providers = locationManager?.getProviders(true) ?: emptyList()
+            for (provider in providers) {
+                val loc = locationManager?.getLastKnownLocation(provider) ?: continue
+                if (bestLocation == null || loc.accuracy < bestLocation.accuracy) {
+                    bestLocation = loc
+                }
+            }
+        } catch (_: SecurityException) {
+            notes.add("Location read denied")
+        }
+
+        // Wi-Fi connected info + scan results
+        var connectedBssid = ""
+        var connectedSsid = ""
+        var connectedRssi: Int? = null
+        var scanResults: List<ScanResult> = emptyList()
+
+        if (wifiManager != null && wifiManager.isWifiEnabled) {
+            try {
+                @Suppress("DEPRECATION")
+                val conn = wifiManager.connectionInfo
+                if (conn != null) {
+                    val bssid = conn.bssid ?: ""
+                    if (bssid.isNotEmpty() && bssid != "02:00:00:00:00:00") {
+                        connectedBssid = bssid.lowercase()
+                        connectedSsid = (conn.ssid ?: "").replace("\"", "")
+                        connectedRssi = conn.rssi
+                    }
+                }
+                @Suppress("DEPRECATION")
+                val scanTriggered = wifiManager.startScan()
+                if (!scanTriggered) {
+                    notes.add("Wi-Fi active scan throttled by Android; using latest cached scan")
+                }
+                scanResults = wifiManager.scanResults ?: emptyList()
+            } catch (_: SecurityException) {
+                notes.add("Wi-Fi scan permission denied")
+            }
+        } else {
+            notes.add("Wi-Fi disabled or unavailable")
+        }
+
+        readBarometerOnce { pressureHpa ->
+            val rttSupported = capabilities["rtt_supported"] == true
+            val rttResponders = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && rttSupported) {
+                scanResults.filter { it.is80211mcResponder }
+            } else {
+                emptyList()
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && rttSupported && rttResponders.isNotEmpty()) {
+                val rttManager = applicationContext.getSystemService(Context.WIFI_RTT_RANGING_SERVICE) as? WifiRttManager
+                if (rttManager != null && rttManager.isAvailable) {
+                    val maxPeers = RangingRequest.getMaxPeers()
+                    val peers = rttResponders.take(maxPeers)
+                    val request = RangingRequest.Builder().addAccessPoints(peers).build()
+                    try {
+                        rttManager.startRanging(request, mainExecutor, object : RangingResultCallback() {
+                            override fun onRangingFailure(code: Int) {
+                                notes.add("Wi-Fi RTT ranging failed (code $code); falling back to RSSI scan")
+                                finishProbeResult(
+                                    result,
+                                    bestLocation,
+                                    pressureHpa,
+                                    connectedBssid,
+                                    connectedSsid,
+                                    connectedRssi,
+                                    scanResults,
+                                    emptyMap(),
+                                    notes
+                                )
+                            }
+
+                            override fun onRangingResults(results: MutableList<RangingResult>) {
+                                val rttMap = mutableMapOf<String, RangingResult>()
+                                for (r in results) {
+                                    if (r.status == RangingResult.STATUS_SUCCESS && r.macAddress != null) {
+                                        rttMap[r.macAddress.toString().lowercase()] = r
+                                    }
+                                }
+                                finishProbeResult(
+                                    result,
+                                    bestLocation,
+                                    pressureHpa,
+                                    connectedBssid,
+                                    connectedSsid,
+                                    connectedRssi,
+                                    scanResults,
+                                    rttMap,
+                                    notes
+                                )
+                            }
+                        })
+                        return@readBarometerOnce
+                    } catch (e: Exception) {
+                        notes.add("Wi-Fi RTT exception: ${e.message}")
+                    }
+                }
+            } else if (!rttSupported) {
+                notes.add("Device does not support 802.11mc RTT")
+            } else if (scanResults.isNotEmpty() && rttResponders.isEmpty()) {
+                notes.add("No 802.11mc RTT responders detected among nearby Wi-Fi APs")
+            }
+
+            finishProbeResult(
+                result,
+                bestLocation,
+                pressureHpa,
+                connectedBssid,
+                connectedSsid,
+                connectedRssi,
+                scanResults,
+                emptyMap(),
+                notes
+            )
+        }
+    }
+
+    private fun readBarometerOnce(callback: (Double?) -> Unit) {
+        val sensorManager = applicationContext.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        val pressureSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_PRESSURE)
+        if (sensorManager == null || pressureSensor == null) {
+            callback(null)
+            return
+        }
+        var completed = false
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) {
+                if (completed) return
+                completed = true
+                sensorManager.unregisterListener(this)
+                callback(event.values.firstOrNull()?.toDouble())
+            }
+
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+        }
+        sensorManager.registerListener(listener, pressureSensor, SensorManager.SENSOR_DELAY_NORMAL)
+        mainHandler.postDelayed({
+            if (!completed) {
+                completed = true
+                sensorManager.unregisterListener(listener)
+                callback(null)
+            }
+        }, 350)
+    }
+
+    @SuppressLint("NewApi")
+    private fun finishProbeResult(
+        result: MethodChannel.Result,
+        location: Location?,
+        pressureHpa: Double?,
+        connectedBssid: String,
+        connectedSsid: String,
+        connectedRssi: Int?,
+        scanResults: List<ScanResult>,
+        rttMap: Map<String, RangingResult>,
+        notes: List<String>
+    ) {
+        val wifiSamples = scanResults.map { sr ->
+            val bssid = (sr.BSSID ?: "").lowercase()
+            val rtt = rttMap[bssid]
+            val isRtt = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && sr.is80211mcResponder
+            val map = mutableMapOf<String, Any>(
+                "bssid" to bssid,
+                "ssid" to sr.SSID.orEmpty(),
+                "rssi" to sr.level,
+                "frequency_mhz" to sr.frequency,
+                "is_80211mc_responder" to isRtt
+            )
+            if (rtt != null) {
+                map["rtt_distance_mm"] = rtt.distanceMm
+                map["rtt_std_dev_mm"] = rtt.distanceStdDevMm
+            }
+            map
+        }
+
+        val payload = mutableMapOf<String, Any>(
+            "connected_bssid" to connectedBssid,
+            "connected_ssid" to connectedSsid,
+            "wifi_samples" to wifiSamples,
+            "limitation_note" to notes.joinToString("; ")
+        )
+        if (location != null) {
+            payload["latitude"] = location.latitude
+            payload["longitude"] = location.longitude
+            payload["gps_accuracy_m"] = location.accuracy.toDouble()
+        }
+        if (pressureHpa != null) {
+            payload["pressure_hpa"] = pressureHpa
+        }
+        if (connectedRssi != null) {
+            payload["connected_rssi"] = connectedRssi
+        }
+        result.success(payload)
+    }
+}

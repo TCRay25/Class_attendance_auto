@@ -198,6 +198,29 @@ class SupabaseRepository implements AppRepository {
   }
 
   @override
+  Future<AppUser> updateProfile({
+    required String fullName,
+    String fullNameBn = '',
+    String phone = '',
+    String email = '',
+  }) async {
+    try {
+      final result = await _client.rpc(
+        'update_my_profile',
+        params: {
+          'p_full_name': fullName,
+          'p_full_name_bn': fullNameBn,
+          'p_phone': phone,
+          'p_email': email,
+        },
+      );
+      return AppUser.fromJson(_map(result));
+    } catch (error) {
+      throw _wrap(error);
+    }
+  }
+
+  @override
   Future<DeviceStatus> bindDevice(
     DeviceProfile profile, {
     String? integrityToken,
@@ -245,6 +268,7 @@ class SupabaseRepository implements AppRepository {
     required String section,
     required String room,
     required String schedule,
+    String? roomId,
   }) async {
     try {
       final result = await _client.rpc(
@@ -258,6 +282,7 @@ class SupabaseRepository implements AppRepository {
           'p_section': section,
           'p_room': room,
           'p_schedule': schedule,
+          'p_room_id': roomId,
         },
       );
       return Course.fromJson(_map(result));
@@ -271,7 +296,7 @@ class SupabaseRepository implements AppRepository {
     try {
       final result = await _client
           .from('class_sessions')
-          .select('*, courses(code, title)')
+          .select('*, courses(code, title, room)')
           .eq('course_id', courseId)
           .order('starts_at', ascending: false);
       return _list(result).map(ClassSession.fromJson).toList();
@@ -281,29 +306,13 @@ class SupabaseRepository implements AppRepository {
   }
 
   @override
-  Future<ClassSession> startSession(String courseId) async {
+  Future<ClassSession> startSession(String courseId, {String? roomId}) async {
     try {
       final result = await _client.rpc(
-        'start_session',
-        params: {'p_course_id': courseId},
+        'start_room_session',
+        params: {'p_course_id': courseId, 'p_room_id': roomId},
       );
       return ClassSession.fromJson(_map(result));
-    } catch (error) {
-      throw _wrap(error);
-    }
-  }
-
-  @override
-  Future<TokenBatch> fetchTokenBatch(
-    String sessionId, {
-    int count = 120,
-  }) async {
-    try {
-      final result = await _client.rpc(
-        'fetch_token_batch',
-        params: {'p_session_id': sessionId, 'p_count': count},
-      );
-      return TokenBatch.fromJson(_map(result));
     } catch (error) {
       throw _wrap(error);
     }
@@ -313,7 +322,7 @@ class SupabaseRepository implements AppRepository {
   Future<LiveRoster> liveRoster(String sessionId) async {
     try {
       final result = await _client.rpc(
-        'get_live_roster',
+        'get_session_detection_roster',
         params: {'p_session_id': sessionId},
       );
       return LiveRoster.fromJson(_map(result));
@@ -367,6 +376,27 @@ class SupabaseRepository implements AppRepository {
   }
 
   @override
+  Future<ClassSession> finalizeSession({
+    required String sessionId,
+    List<String>? confirmedStudentIds,
+    List<String> lateStudentIds = const [],
+  }) async {
+    try {
+      final result = await _client.rpc(
+        'finalize_room_session',
+        params: {
+          'p_session_id': sessionId,
+          'p_confirmed_student_ids': confirmedStudentIds,
+          'p_late_student_ids': lateStudentIds,
+        },
+      );
+      return ClassSession.fromJson(_map(result));
+    } catch (error) {
+      throw _wrap(error);
+    }
+  }
+
+  @override
   Future<ClassSession> closeSession(String sessionId) async {
     try {
       final result = await _client.rpc(
@@ -400,27 +430,54 @@ class SupabaseRepository implements AppRepository {
         params: {'p_course_id': courseId},
       );
       if (result == null) return null;
-      return OpenSession.fromJson(_map(result));
+      final open = OpenSession.fromJson(_map(result));
+      if (open.room == null && (open.session.roomId ?? '').isNotEmpty) {
+        final roomRow = await _client
+            .from('rooms')
+            .select('*, buildings(name), floors(name)')
+            .eq('id', open.session.roomId!)
+            .maybeSingle();
+        if (roomRow != null) {
+          return OpenSession(
+            session: open.session,
+            course: open.course,
+            room: Room.fromJson(roomRow),
+          );
+        }
+      }
+      return open;
     } catch (error) {
       throw _wrap(error);
     }
   }
 
   @override
-  Future<PresentResult> markPresent({
+  Future<PresentResult> submitRoomPresenceProbe({
     required String sessionId,
-    required String token,
-    required int rssi,
+    required String roomId,
+    required DevicePresenceState presenceState,
+    required String positioningMethod,
+    required double confidenceScore,
+    double? computedXM,
+    double? computedYM,
+    double? distanceFromRoomM,
+    Map<String, dynamic> signalSummary = const {},
     required String deviceSignature,
     required String clientRequestId,
   }) async {
     try {
       final result = await _client.rpc(
-        'mark_present_ble',
+        'submit_room_presence_probe',
         params: {
           'p_session_id': sessionId,
-          'p_token': token,
-          'p_rssi': rssi,
+          'p_room_id': roomId.isEmpty ? null : roomId,
+          'p_presence_state': presenceState.value,
+          'p_positioning_method': positioningMethod,
+          'p_confidence_score': confidenceScore,
+          'p_computed_x_m': computedXM,
+          'p_computed_y_m': computedYM,
+          'p_distance_from_room_m': distanceFromRoomM,
+          'p_signal_summary': signalSummary,
           'p_device_signature': deviceSignature,
           'p_client_request_id': clientRequestId,
         },
@@ -445,7 +502,7 @@ class SupabaseRepository implements AppRepository {
   }
 
   @override
-  Future<AppSettingsData> settings() async {
+  Future<IndoorLocationConfig> indoorConfig() async {
     try {
       final result = await _client
           .from('settings')
@@ -453,15 +510,334 @@ class SupabaseRepository implements AppRepository {
           .eq('id', 1)
           .maybeSingle();
       if (result == null) {
-        return const AppSettingsData(
-          attendanceThreshold: 75,
-          lateAfterMinutes: 10,
-          tokenTtlSeconds: 30,
-          offlineGraceSeconds: 300,
-          rssiThreshold: -70,
-        );
+        return const IndoorLocationConfig();
       }
-      return AppSettingsData.fromJson(result);
+      return IndoorLocationConfig.fromJson(result);
+    } catch (error) {
+      throw _wrap(error);
+    }
+  }
+
+  @override
+  Future<IndoorLocationConfig> updateIndoorConfig(
+    IndoorLocationConfig config,
+  ) async {
+    try {
+      final result = await _client.rpc(
+        'admin_update_indoor_config',
+        params: {
+          'p_attendance_threshold': config.attendanceThreshold,
+          'p_late_after_minutes': config.lateAfterMinutes,
+          'p_offline_grace_seconds': config.offlineGraceSeconds,
+          'p_preferred_mode': config.preferredMode,
+          'p_min_confidence_score': config.minConfidenceScore,
+          'p_rssi_match_tolerance_db': config.rssiMatchToleranceDb,
+          'p_require_building_geofence': config.requireBuildingGeofence,
+          'p_allow_uncertain_for_review': config.allowUncertainForReview,
+        },
+      );
+      return IndoorLocationConfig.fromJson(_map(result));
+    } catch (error) {
+      throw _wrap(error);
+    }
+  }
+
+  @override
+  Future<List<Building>> buildings() async {
+    try {
+      final result = await _client.from('buildings').select().order('code');
+      return _list(result).map(Building.fromJson).toList();
+    } catch (error) {
+      throw _wrap(error);
+    }
+  }
+
+  @override
+  Future<Building> saveBuilding({
+    String? id,
+    required String name,
+    required String code,
+    required double latitude,
+    required double longitude,
+    double geofenceRadiusM = 120,
+  }) async {
+    try {
+      final result = await _client.rpc(
+        'admin_upsert_building',
+        params: {
+          'p_id': id,
+          'p_name': name,
+          'p_code': code,
+          'p_latitude': latitude,
+          'p_longitude': longitude,
+          'p_geofence_radius_m': geofenceRadiusM,
+        },
+      );
+      return Building.fromJson(_map(result));
+    } catch (error) {
+      throw _wrap(error);
+    }
+  }
+
+  @override
+  Future<void> deleteBuilding(String id) async {
+    try {
+      await _client.rpc('admin_delete_building', params: {'p_id': id});
+    } catch (error) {
+      throw _wrap(error);
+    }
+  }
+
+  @override
+  Future<List<Floor>> floors(String buildingId) async {
+    try {
+      final result = await _client
+          .from('floors')
+          .select()
+          .eq('building_id', buildingId)
+          .order('floor_number');
+      return _list(result).map(Floor.fromJson).toList();
+    } catch (error) {
+      throw _wrap(error);
+    }
+  }
+
+  @override
+  Future<Floor> saveFloor({
+    String? id,
+    required String buildingId,
+    required int floorNumber,
+    required String name,
+    double widthM = 40,
+    double lengthM = 30,
+    double elevationM = 0,
+  }) async {
+    try {
+      final result = await _client.rpc(
+        'admin_upsert_floor',
+        params: {
+          'p_id': id,
+          'p_building_id': buildingId,
+          'p_floor_number': floorNumber,
+          'p_name': name,
+          'p_width_m': widthM,
+          'p_length_m': lengthM,
+          'p_elevation_m': elevationM,
+        },
+      );
+      return Floor.fromJson(_map(result));
+    } catch (error) {
+      throw _wrap(error);
+    }
+  }
+
+  @override
+  Future<void> deleteFloor(String id) async {
+    try {
+      await _client.rpc('admin_delete_floor', params: {'p_id': id});
+    } catch (error) {
+      throw _wrap(error);
+    }
+  }
+
+  @override
+  Future<List<Room>> rooms({String? buildingId, String? floorId}) async {
+    try {
+      var query = _client
+          .from('rooms')
+          .select('*, buildings(name), floors(name)');
+      if (buildingId != null && buildingId.isNotEmpty) {
+        query = query.eq('building_id', buildingId);
+      }
+      if (floorId != null && floorId.isNotEmpty) {
+        query = query.eq('floor_id', floorId);
+      }
+      final result = await query.order('code');
+      return _list(result).map(Room.fromJson).toList();
+    } catch (error) {
+      throw _wrap(error);
+    }
+  }
+
+  @override
+  Future<Room> saveRoom({
+    String? id,
+    required String buildingId,
+    required String floorId,
+    required String code,
+    required String name,
+    double centerLat = 0,
+    double centerLon = 0,
+    double widthM = 8,
+    double lengthM = 10,
+    double heightM = 3.2,
+    double originXM = 2,
+    double originYM = 2,
+    double rotationDeg = 0,
+    RoomBoundaryType boundaryType = RoomBoundaryType.rectangle,
+    List<RoomPoint> boundaryPoints = const [],
+    String positioningMode = 'auto',
+    double minConfidenceScore = 0.65,
+    int lateAfterMinutes = 10,
+    int attendanceThreshold = 75,
+  }) async {
+    try {
+      final result = await _client.rpc(
+        'admin_upsert_room',
+        params: {
+          'p_id': id,
+          'p_building_id': buildingId,
+          'p_floor_id': floorId,
+          'p_code': code,
+          'p_name': name,
+          'p_center_lat': centerLat,
+          'p_center_lon': centerLon,
+          'p_width_m': widthM,
+          'p_length_m': lengthM,
+          'p_height_m': heightM,
+          'p_origin_x_m': originXM,
+          'p_origin_y_m': originYM,
+          'p_rotation_deg': rotationDeg,
+          'p_boundary_type': boundaryType.value,
+          'p_boundary_points': boundaryPoints.map((p) => p.toJson()).toList(),
+          'p_positioning_mode': positioningMode,
+          'p_min_confidence_score': minConfidenceScore,
+          'p_late_after_minutes': lateAfterMinutes,
+          'p_attendance_threshold': attendanceThreshold,
+        },
+      );
+      return Room.fromJson(_map(result));
+    } catch (error) {
+      throw _wrap(error);
+    }
+  }
+
+  @override
+  Future<void> deleteRoom(String id) async {
+    try {
+      await _client.rpc('admin_delete_room', params: {'p_id': id});
+    } catch (error) {
+      throw _wrap(error);
+    }
+  }
+
+  @override
+  Future<List<RoomAccessPoint>> roomAccessPoints(String floorId) async {
+    try {
+      final result = await _client
+          .from('room_access_points')
+          .select()
+          .eq('floor_id', floorId);
+      return _list(result).map(RoomAccessPoint.fromJson).toList();
+    } catch (error) {
+      throw _wrap(error);
+    }
+  }
+
+  @override
+  Future<RoomAccessPoint> saveRoomAccessPoint({
+    required String buildingId,
+    required String floorId,
+    String? roomId,
+    required String bssid,
+    String ssid = '',
+    double posXM = 0,
+    double posYM = 0,
+    bool supportsRtt = false,
+  }) async {
+    try {
+      final result = await _client.rpc(
+        'admin_upsert_room_ap',
+        params: {
+          'p_building_id': buildingId,
+          'p_floor_id': floorId,
+          'p_room_id': roomId,
+          'p_bssid': bssid,
+          'p_ssid': ssid,
+          'p_pos_x_m': posXM,
+          'p_pos_y_m': posYM,
+          'p_supports_rtt': supportsRtt,
+        },
+      );
+      return RoomAccessPoint.fromJson(_map(result));
+    } catch (error) {
+      throw _wrap(error);
+    }
+  }
+
+  @override
+  Future<List<RoomWifiFingerprint>> roomFingerprints(String roomId) async {
+    try {
+      final result = await _client
+          .from('room_wifi_fingerprints')
+          .select()
+          .eq('room_id', roomId)
+          .order('created_at', ascending: false);
+      return _list(result).map(RoomWifiFingerprint.fromJson).toList();
+    } catch (error) {
+      throw _wrap(error);
+    }
+  }
+
+  @override
+  Future<RoomWifiFingerprint> recordRoomFingerprint({
+    required String roomId,
+    required List<WifiSignalSample> samples,
+    String deviceModel = '',
+  }) async {
+    try {
+      final result = await _client.rpc(
+        'admin_record_room_fingerprint',
+        params: {
+          'p_room_id': roomId,
+          'p_samples': samples.map((s) => s.toJson()).toList(),
+          'p_device_model': deviceModel,
+        },
+      );
+      return RoomWifiFingerprint.fromJson(_map(result));
+    } catch (error) {
+      throw _wrap(error);
+    }
+  }
+
+  @override
+  Future<List<RoomAssignment>> roomAssignments(String roomId) async {
+    try {
+      final result = await _client
+          .from('room_assignments')
+          .select('*, users(full_name, student_id, teacher_id)')
+          .eq('room_id', roomId);
+      return _list(result).map(RoomAssignment.fromJson).toList();
+    } catch (error) {
+      throw _wrap(error);
+    }
+  }
+
+  @override
+  Future<void> assignRoomUsers({
+    required String roomId,
+    required List<String> teacherIds,
+    required List<String> studentIds,
+  }) async {
+    try {
+      await _client.rpc(
+        'admin_assign_room_users',
+        params: {
+          'p_room_id': roomId,
+          'p_teacher_ids': teacherIds,
+          'p_student_ids': studentIds,
+        },
+      );
+    } catch (error) {
+      throw _wrap(error);
+    }
+  }
+
+  @override
+  Future<List<AppUser>> allUsers() async {
+    try {
+      final result = await _client.rpc('admin_list_users');
+      return _list(result).map(AppUser.fromJson).toList();
     } catch (error) {
       throw _wrap(error);
     }

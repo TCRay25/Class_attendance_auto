@@ -12,7 +12,10 @@ import 'admin_approvals_screen.dart';
 import 'admin_audit_screen.dart';
 import 'admin_devices_screen.dart';
 import 'admin_import_screen.dart';
+import 'admin_indoor_config_screen.dart';
 import 'admin_promotion_screen.dart';
+import 'admin_rooms_screen.dart';
+import 'admin_users_screen.dart';
 
 class AdminHomeScreen extends StatefulWidget {
   const AdminHomeScreen({super.key});
@@ -36,10 +39,12 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     final pending = await repo.pendingUsers();
     final devices = await repo.deviceRequests();
     final audit = await repo.auditLogs();
+    final rooms = await repo.rooms();
     return _AdminData(
       pendingUsers: pending,
       deviceRequests: devices,
       audit: audit,
+      roomCount: rooms.length,
     );
   }
 
@@ -198,9 +203,9 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                         foregroundColor: AppColors.adminNavyDark,
                         minimumSize: const Size.fromHeight(44),
                       ),
-                      onPressed: () => _push(const AdminApprovalsScreen()),
-                      icon: const Icon(Icons.how_to_reg_rounded, size: 18),
-                      label: Text(L10n.t('pending_approvals', language)),
+                      onPressed: () => _push(const AdminRoomsScreen()),
+                      icon: const Icon(Icons.meeting_room_outlined, size: 18),
+                      label: Text(L10n.t('room_management', language)),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -213,9 +218,9 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                         ),
                         minimumSize: const Size.fromHeight(44),
                       ),
-                      onPressed: () => _push(const AdminImportScreen()),
-                      icon: const Icon(Icons.upload_file_rounded, size: 18),
-                      label: Text(L10n.t('import_csv', language)),
+                      onPressed: () => _push(const AdminApprovalsScreen()),
+                      icon: const Icon(Icons.how_to_reg_rounded, size: 18),
+                      label: Text(L10n.t('pending_approvals', language)),
                     ),
                   ),
                 ],
@@ -252,11 +257,11 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
           children: [
             Expanded(
               child: _StatCard(
-                value: '${data.audit.length}',
-                label: L10n.t('audit_logs', language),
-                icon: Icons.history_rounded,
-                color: AppColors.adminNavy,
-                onTap: () => _push(const AdminAuditScreen()),
+                value: '${data.roomCount}',
+                label: L10n.t('room_management', language),
+                icon: Icons.apartment_rounded,
+                color: AppColors.primary,
+                onTap: () => _push(const AdminRoomsScreen()),
               ),
             ),
             const SizedBox(width: 10),
@@ -354,6 +359,32 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
           child: Column(
             children: [
               _ActionTile(
+                icon: Icons.meeting_room_outlined,
+                color: AppColors.primary,
+                title: L10n.t('room_management', language),
+                subtitle:
+                    'Buildings, floors, room boundaries, floor-plan editor & Wi-Fi calibration',
+                onTap: () => _push(const AdminRoomsScreen()),
+              ),
+              const Divider(height: 1),
+              _ActionTile(
+                icon: Icons.my_location_rounded,
+                color: AppColors.accent,
+                title: L10n.t('indoor_config', language),
+                subtitle:
+                    'Indoor positioning mode, confidence thresholds & attendance policy',
+                onTap: () => _push(const AdminIndoorConfigScreen()),
+              ),
+              const Divider(height: 1),
+              _ActionTile(
+                icon: Icons.people_outline_rounded,
+                color: AppColors.adminNavy,
+                title: L10n.t('user_management', language),
+                subtitle: 'Inspect Student, Teacher, and Admin accounts',
+                onTap: () => _push(const AdminUsersScreen()),
+              ),
+              const Divider(height: 1),
+              _ActionTile(
                 icon: Icons.how_to_reg_outlined,
                 color: AppColors.late,
                 title: L10n.t('pending_approvals', language),
@@ -375,8 +406,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                 icon: Icons.trending_up_rounded,
                 color: AppColors.present,
                 title: L10n.t('promotion', language),
-                subtitle:
-                    'Promote students to the next semester safely',
+                subtitle: 'Promote students to the next semester safely',
                 onTap: () => _push(const AdminPromotionScreen()),
               ),
               const Divider(height: 1),
@@ -408,11 +438,13 @@ class _AdminData {
     required this.pendingUsers,
     required this.deviceRequests,
     required this.audit,
+    required this.roomCount,
   });
 
   final List<AppUser> pendingUsers;
   final List<DeviceRequest> deviceRequests;
   final List<AuditEntry> audit;
+  final int roomCount;
 }
 
 class _StatCard extends StatelessWidget {

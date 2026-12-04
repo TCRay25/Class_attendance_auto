@@ -23,16 +23,24 @@ class _CreateCourseScreenState extends State<CreateCourseScreen> {
   String? _departmentId;
   String? _semesterId;
   String? _termId;
+  String? _roomId;
   bool _saving = false;
   String? _error;
-  late Future<RegistrationOptions> _options;
+  late Future<({RegistrationOptions options, List<Room> rooms})> _future;
 
   @override
   void initState() {
     super.initState();
     final user = context.read<AppState>().user;
     _departmentId = user?.departmentId;
-    _options = context.read<AppState>().repository.registrationOptions();
+    _future = _load();
+  }
+
+  Future<({RegistrationOptions options, List<Room> rooms})> _load() async {
+    final repo = context.read<AppState>().repository;
+    final options = await repo.registrationOptions();
+    final rooms = await repo.rooms();
+    return (options: options, rooms: rooms);
   }
 
   @override
@@ -65,6 +73,7 @@ class _CreateCourseScreenState extends State<CreateCourseScreen> {
         section: _section.text,
         room: _room.text,
         schedule: _schedule.text,
+        roomId: _roomId,
       );
       if (!mounted) return;
       Navigator.of(context).pop(course);
@@ -82,8 +91,8 @@ class _CreateCourseScreenState extends State<CreateCourseScreen> {
     final language = context.watch<AppState>().language;
     return Scaffold(
       appBar: AppBar(title: Text(L10n.t('create_course', language))),
-      body: FutureBuilder<RegistrationOptions>(
-        future: _options,
+      body: FutureBuilder<({RegistrationOptions options, List<Room> rooms})>(
+        future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const LoadingView();
@@ -91,15 +100,11 @@ class _CreateCourseScreenState extends State<CreateCourseScreen> {
           if (snapshot.hasError || !snapshot.hasData) {
             return ErrorView(
               message: snapshot.error?.toString() ?? 'Could not load options.',
-              onRetry: () => setState(() {
-                _options = context
-                    .read<AppState>()
-                    .repository
-                    .registrationOptions();
-              }),
+              onRetry: () => setState(() => _future = _load()),
             );
           }
-          final options = snapshot.data!;
+          final options = snapshot.data!.options;
+          final rooms = snapshot.data!.rooms;
           return SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(18, 10, 18, 28),
             child: Form(
@@ -213,14 +218,43 @@ class _CreateCourseScreenState extends State<CreateCourseScreen> {
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: TextFormField(
-                          controller: _room,
-                          textInputAction: TextInputAction.next,
-                          decoration: InputDecoration(
-                            labelText: L10n.t('room', language),
-                            prefixIcon: const Icon(Icons.meeting_room_outlined),
-                          ),
-                        ),
+                        child: rooms.isNotEmpty
+                            ? DropdownButtonFormField<String>(
+                                initialValue: _roomId,
+                                decoration: InputDecoration(
+                                  labelText: L10n.t('room', language),
+                                  prefixIcon: const Icon(
+                                    Icons.meeting_room_outlined,
+                                  ),
+                                ),
+                                items: rooms
+                                    .map(
+                                      (r) => DropdownMenuItem(
+                                        value: r.id,
+                                        child: Text('Room ${r.code}'),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: (v) {
+                                  setState(() {
+                                    _roomId = v;
+                                    final matched = rooms.firstWhere(
+                                      (r) => r.id == v,
+                                    );
+                                    _room.text = matched.code;
+                                  });
+                                },
+                              )
+                            : TextFormField(
+                                controller: _room,
+                                textInputAction: TextInputAction.next,
+                                decoration: InputDecoration(
+                                  labelText: L10n.t('room', language),
+                                  prefixIcon: const Icon(
+                                    Icons.meeting_room_outlined,
+                                  ),
+                                ),
+                              ),
                       ),
                     ],
                   ),
@@ -235,7 +269,8 @@ class _CreateCourseScreenState extends State<CreateCourseScreen> {
                   ),
                   const SizedBox(height: 14),
                   const InfoBanner(
-                    message: 'Students in the selected department and semester are snapshotted into this course when it is created.',
+                    message:
+                        'Students in the selected department and semester are snapshotted into this course when it is created.',
                     icon: Icons.info_outline_rounded,
                   ),
                   if (_error != null) ...[

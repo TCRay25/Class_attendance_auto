@@ -107,7 +107,10 @@ class _SplashScreenState extends State<SplashScreen>
                         ),
                         child: const Padding(
                           padding: EdgeInsets.all(18),
-                          child: AppLogo(size: 96),
+                          child: Hero(
+                            tag: 'app-logo',
+                            child: AppLogo(size: 96),
+                          ),
                         ),
                       ),
                     ),

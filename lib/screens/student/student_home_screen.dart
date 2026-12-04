@@ -403,7 +403,7 @@ class _CourseCard extends StatelessWidget {
                     ),
                     onPressed: onCheckIn,
                     icon: const Icon(
-                      Icons.bluetooth_searching_rounded,
+                      Icons.my_location_rounded,
                       size: 18,
                     ),
                     label: Text(L10n.t('check_in', language)),

@@ -7,12 +7,12 @@ import 'package:uuid/uuid.dart';
 
 import '../core/app_exception.dart';
 import '../core/csv_parser.dart';
+import '../core/indoor_locator.dart';
 import '../core/localization.dart';
 import '../data/app_repository.dart';
 import '../models/domain.dart';
-import 'ble_advertiser_service.dart';
-import 'ble_scanner_service.dart';
 import 'device_identity_service.dart';
+import 'indoor_positioning_service.dart';
 import 'integrity_service.dart';
 import 'offline_queue.dart';
 
@@ -23,8 +23,7 @@ class AppState extends ChangeNotifier {
     required this.integrity,
     required this.offlineQueue,
     required this.preferences,
-    required this.scanner,
-    required this.advertiser,
+    required this.indoorPositioning,
   });
 
   final AppRepository repository;
@@ -32,26 +31,19 @@ class AppState extends ChangeNotifier {
   final IntegrityService integrity;
   final OfflineQueue offlineQueue;
   final SharedPreferences preferences;
-  final BleScannerService scanner;
-  final BleAdvertiserService advertiser;
+  final IndoorPositioningService indoorPositioning;
   final Uuid _uuid = const Uuid();
 
   AppUser? _user;
   AppLanguage _language = AppLanguage.en;
-  AppSettingsData _settings = const AppSettingsData(
-    attendanceThreshold: 75,
-    lateAfterMinutes: 10,
-    tokenTtlSeconds: 30,
-    offlineGraceSeconds: 300,
-    rssiThreshold: -70,
-  );
+  IndoorLocationConfig _indoorConfig = const IndoorLocationConfig();
   int _offlineCount = 0;
   bool _busy = false;
   bool _initialized = false;
 
   AppUser? get user => _user;
   AppLanguage get language => _language;
-  AppSettingsData get settings => _settings;
+  IndoorLocationConfig get indoorConfig => _indoorConfig;
   int get offlineCount => _offlineCount;
   bool get busy => _busy;
   bool get initialized => _initialized;
@@ -70,9 +62,9 @@ class AppState extends ChangeNotifier {
     L10n.current = _language;
     _offlineCount = offlineQueue.count;
     try {
-      _settings = await repository.settings();
+      _indoorConfig = await repository.indoorConfig();
     } catch (_) {
-      // Keep defaults when settings are unavailable.
+      // Keep defaults when config is unavailable.
     }
     try {
       _user = await repository.restoreSession();
@@ -94,6 +86,15 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> refreshIndoorConfig() async {
+    try {
+      _indoorConfig = await repository.indoorConfig();
+      notifyListeners();
+    } catch (_) {
+      // Ignore refresh failure.
+    }
+  }
+
   Future<AppUser> login({
     required String identifier,
     required String password,
@@ -105,7 +106,7 @@ class AppState extends ChangeNotifier {
         password: password,
       );
       await _ensureDeviceBinding();
-      _settings = await repository.settings();
+      _indoorConfig = await repository.indoorConfig();
       return _user!;
     } finally {
       _setBusy(false);
@@ -113,12 +114,28 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> logout() async {
-    await advertiser.stop();
-    await scanner.stop();
+    indoorPositioning.stopDetection();
     await repository.logout();
     _user = null;
     _offlineCount = offlineQueue.count;
     notifyListeners();
+  }
+
+  Future<AppUser> updateProfile({
+    required String fullName,
+    String fullNameBn = '',
+    String phone = '',
+    String email = '',
+  }) async {
+    final updated = await repository.updateProfile(
+      fullName: fullName,
+      fullNameBn: fullNameBn,
+      phone: phone,
+      email: email,
+    );
+    _user = updated;
+    notifyListeners();
+    return updated;
   }
 
   Future<RegistrationResult> registerStudent({
@@ -185,22 +202,34 @@ class AppState extends ChangeNotifier {
       final status = await bindDevice();
       _user = _user?.copyWith(deviceStatus: status);
     } catch (_) {
-      // Binding can be retried from Settings or the check-in screen.
+      // Binding can be retried from Profile or the check-in screen.
     }
   }
 
-  Future<PresentResult> checkIn({
-    required String sessionId,
-    required String token,
-    required int rssi,
+  Future<PresentResult> submitRoomCheckIn({
+    required ClassSession session,
+    Room? targetRoom,
+    required IndoorProbePayload probe,
+    required IndoorEvaluationResult evaluation,
   }) async {
+    final roomId = targetRoom?.id ?? session.roomId ?? '';
     final clientRequestId = _uuid.v4();
-    final signature = await identity.sign('$sessionId:$token:$clientRequestId');
+    final signature = await identity.sign('${session.id}:$roomId:$clientRequestId');
     try {
-      final result = await repository.markPresent(
-        sessionId: sessionId,
-        token: token,
-        rssi: rssi,
+      final result = await repository.submitRoomPresenceProbe(
+        sessionId: session.id,
+        roomId: roomId,
+        presenceState: evaluation.presenceState,
+        positioningMethod: evaluation.positioningMethod,
+        confidenceScore: evaluation.confidenceScore,
+        computedXM: evaluation.computedXM,
+        computedYM: evaluation.computedYM,
+        distanceFromRoomM: evaluation.distanceFromRoomM,
+        signalSummary: {
+          ...evaluation.signalSummary,
+          'explanation': evaluation.explanation,
+          'probe': probe.toJson(),
+        },
         deviceSignature: signature,
         clientRequestId: clientRequestId,
       );
@@ -208,13 +237,14 @@ class AppState extends ChangeNotifier {
     } on AppException catch (error) {
       if (_shouldQueue(error)) {
         await _queueProof(
-          sessionId: sessionId,
-          token: token,
-          rssi: rssi,
+          clientRequestId: clientRequestId,
+          sessionId: session.id,
+          roomId: roomId,
+          evaluation: evaluation,
           signature: signature,
         );
         return const PresentResult(
-          status: AttendanceStatus.present,
+          status: AttendanceStatus.partial,
           message: 'Saved offline. It will sync automatically.',
           queued: true,
         );
@@ -222,13 +252,14 @@ class AppState extends ChangeNotifier {
       rethrow;
     } catch (_) {
       await _queueProof(
-        sessionId: sessionId,
-        token: token,
-        rssi: rssi,
+        clientRequestId: clientRequestId,
+        sessionId: session.id,
+        roomId: roomId,
+        evaluation: evaluation,
         signature: signature,
       );
       return const PresentResult(
-        status: AttendanceStatus.present,
+        status: AttendanceStatus.partial,
         message: 'Saved offline. It will sync automatically.',
         queued: true,
       );
@@ -245,17 +276,24 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _queueProof({
+    required String clientRequestId,
     required String sessionId,
-    required String token,
-    required int rssi,
+    required String roomId,
+    required IndoorEvaluationResult evaluation,
     required String signature,
   }) async {
     await offlineQueue.add(
       PendingProof(
-        id: _uuid.v4(),
+        id: clientRequestId,
         sessionId: sessionId,
-        token: token,
-        rssi: rssi,
+        roomId: roomId,
+        presenceState: evaluation.presenceState,
+        positioningMethod: evaluation.positioningMethod,
+        confidenceScore: evaluation.confidenceScore,
+        computedXM: evaluation.computedXM,
+        computedYM: evaluation.computedYM,
+        distanceFromRoomM: evaluation.distanceFromRoomM,
+        signalSummary: evaluation.signalSummary,
         deviceSignature: signature,
         createdAt: DateTime.now(),
       ),
@@ -269,10 +307,16 @@ class AppState extends ChangeNotifier {
     var synced = 0;
     for (final proof in items) {
       try {
-        await repository.markPresent(
+        await repository.submitRoomPresenceProbe(
           sessionId: proof.sessionId,
-          token: proof.token,
-          rssi: proof.rssi,
+          roomId: proof.roomId,
+          presenceState: proof.presenceState,
+          positioningMethod: proof.positioningMethod,
+          confidenceScore: proof.confidenceScore,
+          computedXM: proof.computedXM,
+          computedYM: proof.computedYM,
+          distanceFromRoomM: proof.distanceFromRoomM,
+          signalSummary: proof.signalSummary,
           deviceSignature: proof.deviceSignature,
           clientRequestId: proof.id,
         );

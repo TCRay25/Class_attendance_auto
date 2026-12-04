@@ -76,7 +76,10 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     child: const Padding(
                       padding: EdgeInsets.all(9),
-                      child: AppLogo(size: 34),
+                      child: Hero(
+                        tag: 'app-logo',
+                        child: AppLogo(size: 34),
+                      ),
                     ),
                   ),
                   const Spacer(),

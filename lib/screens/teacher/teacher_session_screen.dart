@@ -15,10 +15,12 @@ class TeacherSessionScreen extends StatefulWidget {
     super.key,
     required this.course,
     required this.initialSession,
+    this.room,
   });
 
   final Course course;
   final ClassSession initialSession;
+  final Room? room;
 
   @override
   State<TeacherSessionScreen> createState() => _TeacherSessionScreenState();
@@ -27,18 +29,15 @@ class TeacherSessionScreen extends StatefulWidget {
 class _TeacherSessionScreenState extends State<TeacherSessionScreen> {
   late final AppState _app;
   late ClassSession _session;
-  TokenBatch? _batch;
   LiveRoster? _roster;
-  String? _token;
   String? _error;
-  String? _advertiserError;
   bool _starting = true;
-  bool _refreshingBatch = false;
   bool _polling = false;
-  bool _advertising = false;
   bool _closing = false;
-  int _lastStep = -1;
-  Timer? _tokenTimer;
+  DevicePresenceState? _filter;
+  final Set<String> _confirmedIds = {};
+  final Set<String> _lateIds = {};
+  bool _initializedSelection = false;
   Timer? _rosterTimer;
 
   @override
@@ -50,95 +49,13 @@ class _TeacherSessionScreenState extends State<TeacherSessionScreen> {
   }
 
   Future<void> _boot() async {
-    await _refreshBatch();
-    await _startAdvertising();
     await _refreshRoster();
-    _tokenTimer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
     _rosterTimer = Timer.periodic(
       const Duration(seconds: 5),
       (_) => _refreshRoster(),
     );
     if (!mounted) return;
     setState(() => _starting = false);
-  }
-
-  Future<void> _refreshBatch() async {
-    if (_refreshingBatch) return;
-    _refreshingBatch = true;
-    try {
-      final batch = await _app.repository.fetchTokenBatch(
-        _session.id,
-        count: 240,
-      );
-      if (!mounted) return;
-      setState(() {
-        _batch = batch;
-        _lastStep = -1;
-      });
-      await _tick();
-    } catch (error) {
-      if (!mounted) return;
-      setState(() => _error = error.toString());
-    } finally {
-      _refreshingBatch = false;
-    }
-  }
-
-  Future<void> _tick() async {
-    if (!mounted) return;
-    final batch = _batch;
-    if (batch == null) return;
-    final step =
-        DateTime.now().difference(_session.startsAt).inSeconds ~/
-        _session.ttlSeconds;
-    if (step == _lastStep) return;
-    final token = batch.tokens[step];
-    if (token == null) {
-      if (step > _lastStep) await _refreshBatch();
-      return;
-    }
-    _lastStep = step;
-    setState(() => _token = token);
-    if (_advertising) {
-      try {
-        await _app.advertiser.updateToken(token);
-      } catch (error) {
-        if (!mounted) return;
-        setState(() {
-          _advertising = false;
-          _advertiserError = error.toString();
-        });
-      }
-    }
-  }
-
-  Future<void> _startAdvertising() async {
-    if (_token == null) {
-      await _refreshBatch();
-    }
-    final token = _token;
-    if (token == null) {
-      if (!mounted) return;
-      setState(() {
-        _advertising = false;
-        _advertiserError = 'Could not generate BLE session token. Pull to refresh.';
-      });
-      return;
-    }
-    try {
-      await _app.advertiser.start(token);
-      if (!mounted) return;
-      setState(() {
-        _advertising = true;
-        _advertiserError = null;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _advertising = false;
-        _advertiserError = error.toString();
-      });
-    }
   }
 
   Future<void> _refreshRoster() async {
@@ -151,6 +68,25 @@ class _TeacherSessionScreenState extends State<TeacherSessionScreen> {
         _roster = roster;
         _session = roster.session;
         _error = null;
+        if (!_initializedSelection) {
+          for (final entry in roster.entries) {
+            if (entry.presenceState == DevicePresenceState.detected ||
+                entry.status == AttendanceStatus.present) {
+              _confirmedIds.add(entry.studentId);
+            } else if (entry.status == AttendanceStatus.late) {
+              _lateIds.add(entry.studentId);
+            }
+          }
+          _initializedSelection = true;
+        } else {
+          for (final entry in roster.entries) {
+            if (entry.presenceState == DevicePresenceState.detected &&
+                entry.status == null &&
+                !_lateIds.contains(entry.studentId)) {
+              _confirmedIds.add(entry.studentId);
+            }
+          }
+        }
       });
     } catch (error) {
       if (!mounted) return;
@@ -160,13 +96,18 @@ class _TeacherSessionScreenState extends State<TeacherSessionScreen> {
     }
   }
 
-  Future<void> _closeSession() async {
+  Future<void> _finalizeSession() async {
+    final confirmedCount = _confirmedIds.length;
+    final lateCount = _lateIds.length;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Close attendance?'),
-        content: const Text(
-          'Unmarked students will be saved as absent. BLE broadcasting will stop.',
+        title: const Text('Confirm & Finalize Attendance?'),
+        content: Text(
+          'Present: $confirmedCount student(s)\n'
+          'Late: $lateCount student(s)\n'
+          'Remaining enrolled students will be saved as Absent.\n\n'
+          'Manual overrides already saved will be preserved.',
         ),
         actions: [
           TextButton(
@@ -175,18 +116,20 @@ class _TeacherSessionScreenState extends State<TeacherSessionScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Close'),
+            child: const Text('Confirm & Save'),
           ),
         ],
       ),
     );
     if (confirmed != true) return;
     setState(() => _closing = true);
-    _tokenTimer?.cancel();
     _rosterTimer?.cancel();
     try {
-      await _app.repository.closeSession(_session.id);
-      await _app.advertiser.stop();
+      await _app.repository.finalizeSession(
+        sessionId: _session.id,
+        confirmedStudentIds: _confirmedIds.toList(),
+        lateStudentIds: _lateIds.toList(),
+      );
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } catch (error) {
@@ -195,7 +138,6 @@ class _TeacherSessionScreenState extends State<TeacherSessionScreen> {
         _closing = false;
         _error = error.toString();
       });
-      _tokenTimer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
       _rosterTimer = Timer.periodic(
         const Duration(seconds: 5),
         (_) => _refreshRoster(),
@@ -216,6 +158,18 @@ class _TeacherSessionScreenState extends State<TeacherSessionScreen> {
         status: result.status,
         reason: result.reason,
       );
+      setState(() {
+        if (result.status == AttendanceStatus.present) {
+          _confirmedIds.add(entry.studentId);
+          _lateIds.remove(entry.studentId);
+        } else if (result.status == AttendanceStatus.late) {
+          _lateIds.add(entry.studentId);
+          _confirmedIds.remove(entry.studentId);
+        } else {
+          _confirmedIds.remove(entry.studentId);
+          _lateIds.remove(entry.studentId);
+        }
+      });
       await _refreshRoster();
     } catch (error) {
       if (mounted) await showError(context, error);
@@ -241,9 +195,7 @@ class _TeacherSessionScreenState extends State<TeacherSessionScreen> {
 
   @override
   void dispose() {
-    _tokenTimer?.cancel();
     _rosterTimer?.cancel();
-    _app.advertiser.stop();
     super.dispose();
   }
 
@@ -251,16 +203,22 @@ class _TeacherSessionScreenState extends State<TeacherSessionScreen> {
   Widget build(BuildContext context) {
     final language = context.watch<AppState>().language;
     final roster = _roster;
-    final present = roster?.presentCount ?? _session.presentCount;
-    final late = roster?.lateCount ?? _session.lateCount;
-    final absent = roster?.absentCount ?? _session.absentCount;
+    final roomLabel = widget.room != null
+        ? 'Room ${widget.room!.code} (${widget.room!.name})'
+        : 'Room ${widget.course.room}';
+
+    final entries = (roster?.entries ?? const <RosterEntry>[]).where((e) {
+      if (_filter == null) return true;
+      return e.presenceState == _filter;
+    }).toList();
+
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.course.code),
+        title: Text('${widget.course.code} · $roomLabel'),
         actions: [
           TextButton(
-            onPressed: _closing ? null : _closeSession,
-            child: Text(L10n.t('close_session', language)),
+            onPressed: _closing ? null : _finalizeSession,
+            child: Text(L10n.t('finalize_attendance', language)),
           ),
         ],
       ),
@@ -271,56 +229,39 @@ class _TeacherSessionScreenState extends State<TeacherSessionScreen> {
           children: [
             SectionCard(
               title: widget.course.title,
-              subtitle:
-                  'Started ${Fmt.time(_session.startsAt)} · ${widget.course.room}',
+              subtitle: 'Started ${Fmt.time(_session.startsAt)} · $roomLabel',
               child: Column(
                 children: [
-                  InfoBanner(
-                    message: _advertising
-                        ? 'BLE signal is live. Keep this screen open while students check in.'
-                        : _advertiserError ?? 'BLE signal is not running. Tap below to start broadcasting or use Roll Call.',
-                    icon: _advertising
-                        ? Icons.sensors_rounded
-                        : Icons.sensors_off_rounded,
-                    color: _advertising ? AppColors.present : AppColors.late,
-                  ),
-                  const SizedBox(height: 12),
-                  FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor:
-                          _advertising ? AppColors.present : AppColors.primary,
-                      minimumSize: const Size.fromHeight(46),
-                    ),
-                    onPressed: _closing ? null : _startAdvertising,
-                    icon: Icon(
-                      _advertising
-                          ? Icons.refresh_rounded
-                          : Icons.sensors_rounded,
-                    ),
-                    label: Text(
-                      _advertising
-                          ? L10n.t('restart_ble_signal', language)
-                          : L10n.t('start_ble_signal', language),
-                    ),
+                  const InfoBanner(
+                    message:
+                        'Room detection active. Only registered, bound student devices '
+                        'in this course are evaluated; unregistered devices are excluded.',
+                    icon: Icons.my_location_rounded,
+                    color: AppColors.present,
                   ),
                   const SizedBox(height: 14),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
                       _Count(
-                        value: present,
-                        label: L10n.t('present', language),
+                        value: roster?.detectedCount ?? 0,
+                        label: L10n.t('detected_in_room', language),
                         color: AppColors.present,
                       ),
                       _Count(
-                        value: late,
-                        label: L10n.t('late', language),
+                        value: roster?.uncertainCount ?? 0,
+                        label: L10n.t('uncertain_location', language),
                         color: AppColors.late,
                       ),
                       _Count(
-                        value: absent,
-                        label: L10n.t('absent', language),
+                        value: roster?.undetectedCount ?? 0,
+                        label: L10n.t('undetected_outside', language),
                         color: AppColors.absent,
+                      ),
+                      _Count(
+                        value: roster?.offlineCount ?? 0,
+                        label: L10n.t('offline_device', language),
+                        color: AppColors.muted,
                       ),
                     ],
                   ),
@@ -336,10 +277,11 @@ class _TeacherSessionScreenState extends State<TeacherSessionScreen> {
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: FilledButton.tonalIcon(
-                          onPressed: _closing ? null : _closeSession,
-                          icon: const Icon(Icons.stop_circle_outlined),
-                          label: Text(L10n.t('close_session', language)),
+                        flex: 2,
+                        child: FilledButton.icon(
+                          onPressed: _closing ? null : _finalizeSession,
+                          icon: const Icon(Icons.check_circle_outline_rounded),
+                          label: Text(L10n.t('finalize_attendance', language)),
                         ),
                       ),
                     ],
@@ -355,58 +297,114 @@ class _TeacherSessionScreenState extends State<TeacherSessionScreen> {
                 color: Colors.red,
               ),
             ],
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  FilterChip(
+                    label: Text('All (${roster?.entries.length ?? 0})'),
+                    selected: _filter == null,
+                    onSelected: (_) => setState(() => _filter = null),
+                  ),
+                  const SizedBox(width: 8),
+                  for (final st in DevicePresenceState.values) ...[
+                    FilterChip(
+                      label: Text(L10n.presence(st)),
+                      selected: _filter == st,
+                      onSelected: (_) => setState(() => _filter = st),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
             Row(
               children: [
                 Text(
                   L10n.t('live_attendance', language),
-                  style: Theme.of(context).textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w800),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
                 const Spacer(),
-                if (_token != null)
-                  Text(
-                    'Token $_lastStep',
-                    style: const TextStyle(color: Colors.black38, fontSize: 11),
+                Text(
+                  '${_confirmedIds.length} selected Present',
+                  style: const TextStyle(
+                    color: AppColors.present,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
                   ),
+                ),
               ],
             ),
             const SizedBox(height: 10),
             if (_starting || roster == null)
               const LoadingView()
-            else if (roster.entries.isEmpty)
+            else if (entries.isEmpty)
               const EmptyState(
                 icon: Icons.groups_outlined,
-                message: 'No students are enrolled in this course.',
+                message: 'No students match this filter.',
               )
             else
-              ...roster.entries.map(
-                (entry) => Padding(
+              ...entries.map((entry) {
+                final selectedPresent = _confirmedIds.contains(entry.studentId);
+                return Padding(
                   padding: const EdgeInsets.only(bottom: 10),
                   child: Card(
                     child: ListTile(
                       onTap: _closing ? null : () => _manualMark(entry),
-                      leading: PersonAvatar(name: entry.name),
+                      leading: Checkbox(
+                        value: selectedPresent,
+                        onChanged: _closing
+                            ? null
+                            : (checked) {
+                                setState(() {
+                                  if (checked == true) {
+                                    _confirmedIds.add(entry.studentId);
+                                    _lateIds.remove(entry.studentId);
+                                  } else {
+                                    _confirmedIds.remove(entry.studentId);
+                                  }
+                                });
+                              },
+                      ),
                       title: Text(
                         entry.name,
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       subtitle: Text(
-                        entry.status == null
-                            ? entry.studentCode
-                            : '${entry.studentCode} · ${entry.method}'
-                                  '${entry.rssi == null ? '' : ' · ${entry.rssi} dBm'}',
+                        [
+                          entry.studentCode,
+                          entry.isDeviceBound ? 'Bound device' : 'Unbound',
+                          if (entry.positioningMethod.isNotEmpty)
+                            '${entry.positioningMethod} ${(entry.confidenceScore * 100).round()}%',
+                        ].join(' · '),
+                        style: const TextStyle(fontSize: 12),
                       ),
-                      trailing: StatusPill(
-                        status: entry.status,
-                        label: entry.status == null
-                            ? L10n.t('absent', language)
-                            : null,
+                      trailing: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          PresencePill(state: entry.presenceState),
+                          if (entry.status != null) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              L10n.attendance(entry.status!),
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: statusColor(entry.status),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                   ),
-                ),
-              ),
+                );
+              }),
           ],
         ),
       ),
@@ -428,14 +426,14 @@ class _Count extends StatelessWidget {
         Text(
           '$value',
           style: TextStyle(
-            fontSize: 24,
+            fontSize: 22,
             fontWeight: FontWeight.w800,
             color: color,
           ),
         ),
         Text(
           label,
-          style: const TextStyle(color: Colors.black54, fontSize: 12),
+          style: const TextStyle(color: Colors.black54, fontSize: 11),
         ),
       ],
     );
@@ -496,7 +494,7 @@ class _ManualMarkDialogState extends State<_ManualMarkDialog> {
               controller: _reason,
               decoration: const InputDecoration(
                 labelText: 'Reason (optional)',
-                hintText: 'e.g. verified medical leave',
+                hintText: 'e.g. verified inside classroom',
               ),
             ),
           ],
@@ -514,7 +512,7 @@ class _ManualMarkDialogState extends State<_ManualMarkDialog> {
               _ManualMarkResult(
                 _status,
                 _reason.text.trim().isEmpty
-                    ? 'Teacher manual mark'
+                    ? 'Teacher review mark'
                     : _reason.text.trim(),
               ),
             );

@@ -65,14 +65,17 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                L10n.t('quick_start_attendance', context.read<AppState>().language),
+                L10n.t(
+                  'quick_start_attendance',
+                  context.read<AppState>().language,
+                ),
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w800,
                 ),
               ),
               const SizedBox(height: 4),
               const Text(
-                'Select a course to start live BLE attendance',
+                'Select a course to start room-based indoor attendance',
                 style: TextStyle(color: AppColors.muted, fontSize: 13),
               ),
               const SizedBox(height: 14),
@@ -84,7 +87,7 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
                       leading: CircleAvatar(
                         backgroundColor: AppColors.primarySoft,
                         child: const Icon(
-                          Icons.sensors_rounded,
+                          Icons.meeting_room_outlined,
                           color: AppColors.primary,
                         ),
                       ),
@@ -113,34 +116,88 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
 
   Future<void> _startSession(Course course) async {
     final app = context.read<AppState>();
+    List<Room> availableRooms = const [];
+    try {
+      availableRooms = await app.repository.rooms();
+    } catch (_) {}
+    if (!mounted) return;
+
+    String? selectedRoomId = course.roomId;
+    if (selectedRoomId == null && availableRooms.isNotEmpty) {
+      final byCode = availableRooms.cast<Room?>().firstWhere(
+        (r) => r?.code.toLowerCase() == course.room.toLowerCase(),
+        orElse: () => availableRooms.first,
+      );
+      selectedRoomId = byCode?.id;
+    }
+
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Start ${course.code}?'),
-        content: const Text(
-          'A live BLE attendance session will open using server time. '
-          'Any previous open session for this course will be closed.',
+      builder: (context) => StatefulBuilder(
+        builder: (context, setInner) => AlertDialog(
+          title: Text('Start ${course.code}?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Select the classroom for indoor location detection. '
+                'Any previous open session for this course will be closed.',
+              ),
+              if (availableRooms.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                DropdownButtonFormField<String>(
+                  initialValue: selectedRoomId,
+                  decoration: const InputDecoration(
+                    labelText: 'Classroom',
+                    prefixIcon: Icon(Icons.meeting_room_outlined),
+                  ),
+                  items: availableRooms
+                      .map(
+                        (r) => DropdownMenuItem(
+                          value: r.id,
+                          child: Text('Room ${r.code} · ${r.name}'),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (v) => setInner(() => selectedRoomId = v),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Start'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Start'),
-          ),
-        ],
       ),
     );
     if (confirmed != true) return;
     try {
-      final session = await app.repository.startSession(course.id);
+      final session = await app.repository.startSession(
+        course.id,
+        roomId: selectedRoomId,
+      );
+      final selectedRoom = selectedRoomId == null
+          ? null
+          : availableRooms.cast<Room?>().firstWhere(
+              (r) => r?.id == selectedRoomId,
+              orElse: () => null,
+            );
       if (!mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute(
-          builder: (_) =>
-              TeacherSessionScreen(course: course, initialSession: session),
+          builder: (_) => TeacherSessionScreen(
+            course: course,
+            initialSession: session,
+            room: selectedRoom,
+          ),
         ),
       );
       await _refresh();
@@ -290,7 +347,7 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
                   minimumSize: const Size.fromHeight(48),
                 ),
                 onPressed: () => _quickStartAttendance(courses),
-                icon: const Icon(Icons.sensors_rounded),
+                icon: const Icon(Icons.my_location_rounded),
                 label: Text(
                   courses.isEmpty
                       ? L10n.t('create_course', language)
@@ -495,7 +552,7 @@ class _TeacherCourseCard extends StatelessWidget {
                   flex: 3,
                   child: FilledButton.icon(
                     onPressed: onStart,
-                    icon: const Icon(Icons.sensors_rounded, size: 18),
+                    icon: const Icon(Icons.my_location_rounded, size: 18),
                     label: Text(L10n.t('start_session', language)),
                   ),
                 ),

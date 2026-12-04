@@ -9,9 +9,8 @@ import 'data/demo_repository.dart';
 import 'data/supabase_repository.dart';
 import 'screens/splash_screen.dart';
 import 'services/app_state.dart';
-import 'services/ble_advertiser_service.dart';
-import 'services/ble_scanner_service.dart';
 import 'services/device_identity_service.dart';
+import 'services/indoor_positioning_service.dart';
 import 'services/integrity_service.dart';
 import 'services/offline_queue.dart';
 
@@ -36,8 +35,7 @@ Future<void> main() async {
     integrity: IntegrityService(),
     offlineQueue: OfflineQueue(preferences),
     preferences: preferences,
-    scanner: BleScannerService(identity),
-    advertiser: BleAdvertiserService(),
+    indoorPositioning: IndoorPositioningService(),
   );
 
   runApp(

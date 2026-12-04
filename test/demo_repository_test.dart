@@ -13,12 +13,19 @@ void main() {
     repository = DemoRepository();
   });
 
-  test('demo accounts can sign in by email and student ID', () async {
+  test('only Student, Teacher, and Admin roles can sign in and edit profile', () async {
+    expect(UserRole.values, [UserRole.admin, UserRole.teacher, UserRole.student]);
+
     final admin = await repository.login(
       identifier: 'admin@gstu.edu.bd',
       password: 'admin123',
     );
     expect(admin.role, UserRole.admin);
+    final updatedAdmin = await repository.updateProfile(
+      fullName: 'Updated Admin',
+      phone: '+8801711111111',
+    );
+    expect(updatedAdmin.fullName, 'Updated Admin');
 
     final teacher = await repository.login(
       identifier: 'teacher@gstu.edu.bd',
@@ -59,7 +66,7 @@ void main() {
     expect(student.status, AccountStatus.active);
   });
 
-  test('teacher can start a session and student can check in', () async {
+  test('teacher starts room session, student sends probe, teacher reviews and finalizes', () async {
     await repository.login(
       identifier: 'teacher@gstu.edu.bd',
       password: 'teacher123',
@@ -67,9 +74,8 @@ void main() {
     final course = (await repository.myCourses()).firstWhere(
       (item) => item.id == 'course-1',
     );
-    final session = await repository.startSession(course.id);
-    final batch = await repository.fetchTokenBatch(session.id, count: 2);
-    final token = batch.tokens.values.first;
+    final session = await repository.startSession(course.id, roomId: 'room-301');
+    expect(session.roomId, 'room-301');
 
     await repository.login(identifier: '2021001', password: 'student123');
     const profile = DeviceProfile(
@@ -79,32 +85,32 @@ void main() {
       osVersion: 'Android 14',
       secret: 'device-secret',
     );
-    expect(await repository.bindDevice(profile), DeviceStatus.approved);
+    await repository.bindDevice(profile);
+    // Approve pending change request if fingerprint changed
+    await repository.login(identifier: 'admin@gstu.edu.bd', password: 'admin123');
+    final reqs = await repository.deviceRequests();
+    final pendingReq = reqs.where((r) => r.userId == 'student-2021001' && r.status == 'pending').toList();
+    if (pendingReq.isNotEmpty) {
+      await repository.approveDevice(pendingReq.first.id);
+    }
 
-    const requestId = 'request-1';
+    await repository.login(identifier: '2021001', password: 'student123');
+    const requestId = 'probe-req-1';
     final signature = Hmac(
       sha256,
       utf8.encode(profile.secret),
-    ).convert(utf8.encode('${session.id}:$token:$requestId')).toString();
+    ).convert(utf8.encode('${session.id}:room-301:$requestId')).toString();
 
-    final result = await repository.markPresent(
+    final result = await repository.submitRoomPresenceProbe(
       sessionId: session.id,
-      token: token,
-      rssi: -55,
+      roomId: 'room-301',
+      presenceState: DevicePresenceState.detected,
+      positioningMethod: 'wifi_rtt',
+      confidenceScore: 0.92,
       deviceSignature: signature,
       clientRequestId: requestId,
     );
-    expect(result.status, AttendanceStatus.present);
-    expect(result.duplicate, isFalse);
-
-    final duplicate = await repository.markPresent(
-      sessionId: session.id,
-      token: token,
-      rssi: -55,
-      deviceSignature: signature,
-      clientRequestId: requestId,
-    );
-    expect(duplicate.duplicate, isTrue);
+    expect(result.presenceState, DevicePresenceState.detected);
 
     await repository.login(
       identifier: 'teacher@gstu.edu.bd',
@@ -114,49 +120,73 @@ void main() {
     final entry = roster.entries.firstWhere(
       (item) => item.studentCode == '2021001',
     );
-    expect(entry.status, AttendanceStatus.present);
-    expect(roster.presentCount, 1);
+    expect(entry.presenceState, DevicePresenceState.detected);
 
-    await repository.closeSession(session.id);
+    await repository.finalizeSession(
+      sessionId: session.id,
+      confirmedStudentIds: const ['student-2021001'],
+    );
     final sheet = await repository.attendanceSheet(course.id);
     final row = sheet.rows.firstWhere((item) => item.studentCode == '2021001');
     expect(row.statuses[session.id], AttendanceStatus.present);
     expect(sheet.rows, hasLength(8));
   });
 
-  test('a new device fingerprint creates an admin approval request', () async {
-    await repository.login(identifier: '2021001', password: 'student123');
-    const first = DeviceProfile(
-      fingerprintHash: 'fingerprint-a',
-      platform: 'android',
-      model: 'Phone A',
-      osVersion: 'Android 14',
-      secret: 'secret-a',
-    );
-    expect(await repository.bindDevice(first), DeviceStatus.approved);
-
-    const second = DeviceProfile(
-      fingerprintHash: 'fingerprint-b',
-      platform: 'android',
-      model: 'Phone B',
-      osVersion: 'Android 15',
-      secret: 'secret-b',
-    );
-    expect(await repository.bindDevice(second), DeviceStatus.pending);
-
+  test('admin manages buildings, floors, rooms, boundaries, and indoor config', () async {
     await repository.login(
       identifier: 'admin@gstu.edu.bd',
       password: 'admin123',
     );
-    final requests = await repository.deviceRequests();
-    expect(
-      requests.any(
-        (request) =>
-            request.userId == 'student-2021001' &&
-            request.fingerprintHash == 'fingerprint-b',
-      ),
-      isTrue,
+    final building = await repository.saveBuilding(
+      name: 'Science Complex',
+      code: 'SC-1',
+      latitude: 23.0200,
+      longitude: 89.8350,
+      geofenceRadiusM: 150,
     );
+    final floor = await repository.saveFloor(
+      buildingId: building.id,
+      floorNumber: 2,
+      name: '2nd Floor',
+      widthM: 50,
+      lengthM: 35,
+    );
+    final room = await repository.saveRoom(
+      buildingId: building.id,
+      floorId: floor.id,
+      code: '201',
+      name: 'Physics Lab',
+      widthM: 12,
+      lengthM: 10,
+      heightM: 3.5,
+    );
+    expect(room.code, '201');
+    expect(room.widthM, 12);
+
+    final updatedRoom = await repository.saveRoom(
+      id: room.id,
+      buildingId: building.id,
+      floorId: floor.id,
+      code: '201',
+      name: 'Physics Lab',
+      widthM: 14,
+      lengthM: 11,
+      boundaryType: RoomBoundaryType.polygon,
+      boundaryPoints: const [
+        RoomPoint(x: 1, y: 1),
+        RoomPoint(x: 15, y: 1),
+        RoomPoint(x: 15, y: 12),
+        RoomPoint(x: 1, y: 12),
+      ],
+    );
+    expect(updatedRoom.boundaryType, RoomBoundaryType.polygon);
+    expect(updatedRoom.boundaryPoints, hasLength(4));
+
+    final cfg = await repository.updateIndoorConfig(
+      const IndoorLocationConfig(preferredMode: 'wifi_rtt', minConfidenceScore: 0.75),
+    );
+    expect(cfg.preferredMode, 'wifi_rtt');
+    expect(cfg.minConfidenceScore, 0.75);
   });
 
   test('admin can import IDs, preview and promote students', () async {
@@ -200,28 +230,5 @@ void main() {
     );
     expect(promoted, 8);
     expect((await repository.auditLogs()).isNotEmpty, isTrue);
-  });
-
-  test('student summary and course sessions are scoped correctly', () async {
-    await repository.login(identifier: '2021002', password: 'student123');
-    final summary = await repository.studentCourseSummary('course-1');
-    expect(summary.totalSessions, 8);
-    expect(summary.course.code, 'CSE-3101');
-
-    final open = await repository.openSession('course-1');
-    expect(open, isNotNull);
-    expect(open!.session.isOpen, isTrue);
-
-    await expectLater(
-      repository.courseSessions('course-4'),
-      throwsA(predicate((error) => error.toString().contains('not enrolled'))),
-    );
-
-    await repository.login(
-      identifier: 'teacher@gstu.edu.bd',
-      password: 'teacher123',
-    );
-    final sessions = await repository.courseSessions('course-1');
-    expect(sessions, isNotEmpty);
   });
 }

@@ -16,15 +16,13 @@ subprojects {
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
 
-// flutter_blue_plus 1.34.x still declares compileSdk 33, which is below what
-// its AndroidX dependencies require. Raise only that module so newer SDK
-// nullability annotations do not break the other BLE plugin.
 subprojects {
-    if (name == "flutter_blue_plus") {
+    if (name == "printing") {
         afterEvaluate {
             val android = extensions.findByName("android")
             if (android is com.android.build.gradle.BaseExtension) {
-                android.compileSdkVersion(36)
+                android.compileOptions.sourceCompatibility = JavaVersion.VERSION_17
+                android.compileOptions.targetCompatibility = JavaVersion.VERSION_17
             }
         }
     }

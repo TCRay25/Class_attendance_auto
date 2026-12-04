@@ -32,8 +32,9 @@ class _OfflineQueueScreenState extends State<OfflineQueueScreen> {
       _syncing = false;
       _future = context.read<AppState>().pendingProofs();
     });
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('$synced proof(s) synced.')));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('$synced proof(s) synced.')));
   }
 
   @override
@@ -85,12 +86,12 @@ class _OfflineQueueScreenState extends State<OfflineQueueScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Session ${proof.sessionId.substring(0, 8)}',
+                            'Session ${proof.sessionId.substring(0, proof.sessionId.length >= 8 ? 8 : proof.sessionId.length)}',
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                           const SizedBox(height: 3),
                           Text(
-                            '${Fmt.dateTime(proof.createdAt)} · RSSI ${proof.rssi} dBm',
+                            '${Fmt.dateTime(proof.createdAt)} · ${proof.presenceState.value} (${proof.positioningMethod})',
                             style: const TextStyle(
                               color: Colors.black54,
                               fontSize: 12,

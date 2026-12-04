@@ -5,9 +5,21 @@ import 'package:crypto/crypto.dart';
 
 import '../core/app_exception.dart';
 import '../core/csv_parser.dart';
-import '../core/token_codec.dart';
 import '../models/domain.dart';
 import 'app_repository.dart';
+
+class _DemoDetection {
+  _DemoDetection({
+    required this.presenceState,
+    required this.positioningMethod,
+    required this.confidenceScore,
+  });
+
+  final DevicePresenceState presenceState;
+  final String positioningMethod;
+  final double confidenceScore;
+  String teacherDecision = 'pending';
+}
 
 class DemoRepository implements AppRepository {
   DemoRepository() {
@@ -18,9 +30,6 @@ class DemoRepository implements AppRepository {
   bool get isDemo => true;
 
   final Random _random = Random();
-  final List<int> _sessionSecret = utf8.encode(
-    'gstu-demo-session-secret-2026-v1',
-  );
   final Map<String, AppUser> _users = {};
   final Map<String, String> _passwords = {};
   final Map<String, String> _deviceSecrets = {};
@@ -28,15 +37,23 @@ class DemoRepository implements AppRepository {
   final List<Department> _departments = [];
   final List<Semester> _semesters = [];
   final List<AcademicTerm> _terms = [];
+  final List<Building> _buildings = [];
+  final List<Floor> _floors = [];
+  final List<Room> _rooms = [];
+  final List<RoomAccessPoint> _accessPoints = [];
+  final Map<String, List<RoomWifiFingerprint>> _fingerprints = {};
+  final Map<String, List<RoomAssignment>> _roomAssignments = {};
   final Map<String, Set<String>> _enrollments = {};
   final List<Course> _courses = [];
   final List<ClassSession> _sessions = [];
   final Map<String, Map<String, AttendanceStatus>> _attendance = {};
   final Map<String, Map<String, DateTime>> _markedAt = {};
-  final Map<String, Map<String, int>> _rssi = {};
+  final Map<String, Map<String, String>> _methods = {};
+  final Map<String, Map<String, _DemoDetection>> _detections = {};
   final Set<String> _validStudentIds = {};
   final List<DeviceRequest> _deviceRequests = [];
   final List<AuditEntry> _audit = [];
+  IndoorLocationConfig _indoorConfig = const IndoorLocationConfig();
   String? _currentUserId;
   int _idCounter = 0;
 
@@ -64,6 +81,114 @@ class DemoRepository implements AppRepository {
       AcademicTerm(id: 'term-fall-2026', name: 'Fall 2026'),
     ]);
 
+    _buildings.add(
+      const Building(
+        id: 'bldg-acad-1',
+        name: 'Academic Building 1',
+        code: 'AB-1',
+        latitude: 23.0183,
+        longitude: 89.8324,
+        geofenceRadiusM: 120,
+      ),
+    );
+
+    _floors.addAll(const [
+      Floor(
+        id: 'floor-1',
+        buildingId: 'bldg-acad-1',
+        floorNumber: 1,
+        name: '1st Floor',
+        widthM: 36,
+        lengthM: 24,
+        elevationM: 0,
+      ),
+      Floor(
+        id: 'floor-2',
+        buildingId: 'bldg-acad-1',
+        floorNumber: 2,
+        name: '2nd Floor',
+        widthM: 36,
+        lengthM: 24,
+        elevationM: 3.5,
+      ),
+      Floor(
+        id: 'floor-3',
+        buildingId: 'bldg-acad-1',
+        floorNumber: 3,
+        name: '3rd Floor',
+        widthM: 36,
+        lengthM: 24,
+        elevationM: 7.0,
+      ),
+    ]);
+
+    _rooms.addAll(const [
+      Room(
+        id: 'room-301',
+        buildingId: 'bldg-acad-1',
+        floorId: 'floor-3',
+        buildingName: 'Academic Building 1',
+        floorName: '3rd Floor',
+        code: '301',
+        name: 'CSE Lecture Room 301',
+        centerLat: 23.01832,
+        centerLon: 89.83242,
+        widthM: 10,
+        lengthM: 12,
+        heightM: 3.4,
+        originXM: 2,
+        originYM: 2,
+      ),
+      Room(
+        id: 'room-302',
+        buildingId: 'bldg-acad-1',
+        floorId: 'floor-3',
+        buildingName: 'Academic Building 1',
+        floorName: '3rd Floor',
+        code: '302',
+        name: 'Software Lab 302',
+        centerLat: 23.01838,
+        centerLon: 89.83250,
+        widthM: 10,
+        lengthM: 12,
+        heightM: 3.4,
+        originXM: 14,
+        originYM: 2,
+      ),
+      Room(
+        id: 'room-205',
+        buildingId: 'bldg-acad-1',
+        floorId: 'floor-2',
+        buildingName: 'Academic Building 1',
+        floorName: '2nd Floor',
+        code: '205',
+        name: 'CSE Lecture Room 205',
+        centerLat: 23.01831,
+        centerLon: 89.83241,
+        widthM: 9,
+        lengthM: 10,
+        heightM: 3.2,
+        originXM: 2,
+        originYM: 2,
+      ),
+      Room(
+        id: 'room-105',
+        buildingId: 'bldg-acad-1',
+        floorId: 'floor-1',
+        buildingName: 'Academic Building 1',
+        floorName: '1st Floor',
+        code: '105',
+        name: 'EEE Circuit Room 105',
+        centerLat: 23.01829,
+        centerLon: 89.83239,
+        widthM: 9,
+        lengthM: 10,
+        heightM: 3.2,
+        originXM: 2,
+        originYM: 2,
+      ),
+    ]);
+
     _addUser(
       const AppUser(
         id: 'admin-1',
@@ -71,6 +196,7 @@ class DemoRepository implements AppRepository {
         status: AccountStatus.active,
         fullName: 'System Administrator',
         email: 'admin@gstu.edu.bd',
+        phone: '+8801700000001',
         deviceStatus: DeviceStatus.approved,
       ),
       'admin123',
@@ -85,6 +211,7 @@ class DemoRepository implements AppRepository {
         departmentId: 'dept-cse',
         departmentName: 'Computer Science & Engineering',
         email: 'teacher@gstu.edu.bd',
+        phone: '+8801700000002',
         deviceStatus: DeviceStatus.approved,
       ),
       'teacher123',
@@ -173,6 +300,7 @@ class DemoRepository implements AppRepository {
         termId: 'term-spring-2026',
         section: 'A',
         room: '301',
+        roomId: 'room-301',
         schedule: 'Sun 10:00–11:30',
         studentCount: 0,
         teacherName: 'Dr. Mahmudur Rahman',
@@ -193,6 +321,7 @@ class DemoRepository implements AppRepository {
         termId: 'term-spring-2026',
         section: 'A',
         room: '302',
+        roomId: 'room-302',
         schedule: 'Mon 11:30–01:00',
         studentCount: 0,
         teacherName: 'Dr. Mahmudur Rahman',
@@ -213,6 +342,7 @@ class DemoRepository implements AppRepository {
         termId: 'term-spring-2026',
         section: 'B',
         room: '205',
+        roomId: 'room-205',
         schedule: 'Tue 09:00–10:30',
         studentCount: 0,
         teacherName: 'Dr. Mahmudur Rahman',
@@ -233,6 +363,7 @@ class DemoRepository implements AppRepository {
         termId: 'term-spring-2026',
         section: 'A',
         room: '105',
+        roomId: 'room-105',
         schedule: 'Wed 10:00–11:30',
         studentCount: 0,
         teacherName: 'Dr. Farzana Yasmin',
@@ -251,13 +382,21 @@ class DemoRepository implements AppRepository {
     final open = _newSession(
       'course-1',
       startsAt: DateTime.now().subtract(const Duration(minutes: 5)),
+      roomId: 'room-301',
     );
     _sessions.add(open);
-    _attendance[open.id] = {'student-2021002': AttendanceStatus.present};
-    _markedAt[open.id] = {
-      'student-2021002': DateTime.now().subtract(const Duration(minutes: 3)),
+    _detections[open.id] = {
+      'student-2021002': _DemoDetection(
+        presenceState: DevicePresenceState.detected,
+        positioningMethod: 'wifi_fingerprint',
+        confidenceScore: 0.88,
+      ),
+      'student-2021003': _DemoDetection(
+        presenceState: DevicePresenceState.uncertain,
+        positioningMethod: 'uncalibrated',
+        confidenceScore: 0.42,
+      ),
     };
-    _rssi[open.id] = {'student-2021002': -58};
 
     _deviceRequests.add(
       DeviceRequest(
@@ -273,12 +412,23 @@ class DemoRepository implements AppRepository {
       ),
     );
 
+    _roomAssignments['room-301'] = [
+      const RoomAssignment(
+        id: 'assign-1',
+        roomId: 'room-301',
+        userId: 'teacher-1',
+        role: UserRole.teacher,
+        userName: 'Dr. Mahmudur Rahman',
+        identifier: 'T-1001',
+      ),
+    ];
+
     _audit.addAll([
       AuditEntry(
         id: 'audit-1',
         action: 'demo_seed',
         actorName: 'System',
-        details: 'Demo institution seeded with CSE, EEE and BBA data.',
+        details: 'Demo institution seeded with buildings, floors, rooms & courses.',
         createdAt: DateTime.now().subtract(const Duration(days: 2)),
       ),
       AuditEntry(
@@ -322,10 +472,14 @@ class DemoRepository implements AppRepository {
         semesterName: semester.name,
         sessionLabel: studentId.substring(0, 4),
         email: '$studentId@gstu.edu.bd',
-        deviceStatus: index == 0 ? DeviceStatus.approved : DeviceStatus.none,
+        deviceStatus: index <= 1 ? DeviceStatus.approved : DeviceStatus.none,
       ),
       'student123',
     );
+    if (index <= 1) {
+      _boundFingerprints[id] = 'demo-fp-$studentId';
+      _deviceSecrets[id] = 'demo-secret-$studentId';
+    }
   }
 
   void _addCourse(Course course, List<String> studentIds) {
@@ -337,6 +491,7 @@ class DemoRepository implements AppRepository {
 
   void _seedHistory(String courseId, int count, int dayStep) {
     final enrolled = _enrollments[courseId]?.toList() ?? const [];
+    final course = _courses.firstWhere((c) => c.id == courseId);
     for (var i = 0; i < count; i++) {
       final startsAt = DateTime.now().subtract(
         Duration(days: dayStep * (i + 1), hours: 2),
@@ -344,8 +499,10 @@ class DemoRepository implements AppRepository {
       final session = _newSession(
         courseId,
         startsAt: startsAt,
+        roomId: course.roomId,
         status: 'closed',
         closedAt: startsAt.add(const Duration(minutes: 90)),
+        finalizedAt: startsAt.add(const Duration(minutes: 90)),
       );
       _sessions.add(session);
       final records = <String, AttendanceStatus>{};
@@ -362,7 +519,8 @@ class DemoRepository implements AppRepository {
         _markedAt.putIfAbsent(session.id, () => {})[enrolled[j]] = startsAt.add(
           Duration(minutes: 2 + j),
         );
-        _rssi.putIfAbsent(session.id, () => {})[enrolled[j]] = -50 - (j % 20);
+        _methods.putIfAbsent(session.id, () => {})[enrolled[j]] =
+            'indoor_location';
       }
       _attendance[session.id] = records;
     }
@@ -371,11 +529,20 @@ class DemoRepository implements AppRepository {
   ClassSession _newSession(
     String courseId, {
     required DateTime startsAt,
+    String? roomId,
     String status = 'open',
     DateTime? closedAt,
+    DateTime? finalizedAt,
   }) {
     final course = _courses.firstWhere((c) => c.id == courseId);
     final shortId = _random.nextInt(0xFFFFFF);
+    final resolvedRoomId = roomId ?? course.roomId;
+    final roomObj = resolvedRoomId == null
+        ? null
+        : _rooms.cast<Room?>().firstWhere(
+            (r) => r?.id == resolvedRoomId,
+            orElse: () => null,
+          );
     return ClassSession(
       id: _newId('session'),
       courseId: courseId,
@@ -384,12 +551,13 @@ class DemoRepository implements AppRepository {
       startsAt: startsAt,
       endsAt: startsAt.add(const Duration(hours: 3)),
       closedAt: closedAt,
+      finalizedAt: finalizedAt,
       status: status,
+      roomId: resolvedRoomId,
+      roomCode: roomObj?.code ?? course.room,
       courseCode: course.code,
       courseTitle: course.title,
-      ttlSeconds: 30,
-      lateAfterMinutes: 10,
-      rssiThreshold: -70,
+      lateAfterMinutes: _indoorConfig.lateAfterMinutes,
       enrolledCount: _enrollments[courseId]?.length ?? 0,
     );
   }
@@ -597,6 +765,28 @@ class DemoRepository implements AppRepository {
   }
 
   @override
+  Future<AppUser> updateProfile({
+    required String fullName,
+    String fullNameBn = '',
+    String phone = '',
+    String email = '',
+  }) async {
+    final user = _requireUser();
+    if (fullName.trim().isEmpty) {
+      throw const AppException('Full name cannot be empty.');
+    }
+    final updated = user.copyWith(
+      fullName: fullName.trim(),
+      fullNameBn: fullNameBn.trim(),
+      phone: phone.trim(),
+      email: email.trim().isEmpty ? user.email : email.trim(),
+    );
+    _users[user.id] = updated;
+    _auditLog('profile_updated', '${updated.fullName} updated their profile.');
+    return updated;
+  }
+
+  @override
   Future<DeviceStatus> bindDevice(
     DeviceProfile profile, {
     String? integrityToken,
@@ -618,6 +808,7 @@ class DemoRepository implements AppRepository {
           requestedAt: DateTime.now(),
         ),
       );
+      _deviceSecrets[user.id] = profile.secret;
       _users[user.id] = user.copyWith(deviceStatus: DeviceStatus.pending);
       return DeviceStatus.pending;
     }
@@ -656,6 +847,7 @@ class DemoRepository implements AppRepository {
     required String section,
     required String room,
     required String schedule,
+    String? roomId,
   }) async {
     _requireTeacher();
     final user = _requireUser();
@@ -671,6 +863,12 @@ class DemoRepository implements AppRepository {
       (item) => item.id == termId,
       orElse: () => throw const AppException('Term not found.'),
     );
+    final selectedRoom = roomId == null
+        ? null
+        : _rooms.cast<Room?>().firstWhere(
+            (r) => r?.id == roomId,
+            orElse: () => null,
+          );
     final studentIds = _users.values
         .where(
           (item) =>
@@ -690,7 +888,8 @@ class DemoRepository implements AppRepository {
       semesterId: semesterId,
       termId: termId,
       section: section.trim().isEmpty ? 'A' : section.trim(),
-      room: room.trim(),
+      room: selectedRoom?.code ?? room.trim(),
+      roomId: roomId,
       schedule: schedule.trim(),
       studentCount: studentIds.length,
       teacherName: user.fullName,
@@ -722,7 +921,7 @@ class DemoRepository implements AppRepository {
   }
 
   @override
-  Future<ClassSession> startSession(String courseId) async {
+  Future<ClassSession> startSession(String courseId, {String? roomId}) async {
     _requireTeacher();
     final user = _requireUser();
     final course = _course(courseId);
@@ -732,43 +931,19 @@ class DemoRepository implements AppRepository {
     for (final existing in _sessions.where(
       (session) => session.courseId == courseId && session.isOpen,
     )) {
-      await _closeSessionInternal(existing, user);
+      await _closeSessionInternal(existing);
     }
-    final session = _newSession(courseId, startsAt: DateTime.now());
-    _sessions.add(session);
-    _auditLog('session_started', 'Started attendance for ${course.code}.');
-    return session;
-  }
-
-  @override
-  Future<TokenBatch> fetchTokenBatch(
-    String sessionId, {
-    int count = 120,
-  }) async {
-    _requireTeacher();
-    final session = _session(sessionId);
-    if (!session.isOpen) {
-      throw const AppException('This session is closed.');
-    }
-    final now = DateTime.now();
-    final currentStep =
-        now.difference(session.startsAt).inSeconds ~/ session.ttlSeconds;
-    final tokens = <int, String>{};
-    for (var i = 0; i < count; i++) {
-      final step = currentStep + i;
-      tokens[step] = TokenCodec.create(
-        secret: _sessionSecret,
-        sessionShortId: session.shortId,
-        step: step,
-      );
-    }
-    return TokenBatch(
-      sessionId: session.id,
-      shortId: session.shortId,
-      generatedAt: now,
-      ttlSeconds: session.ttlSeconds,
-      tokens: tokens,
+    final session = _newSession(
+      courseId,
+      startsAt: DateTime.now(),
+      roomId: roomId ?? course.roomId,
     );
+    _sessions.add(session);
+    _auditLog(
+      'room_session_started',
+      'Started room attendance for ${course.code} (Room ${session.roomCode}).',
+    );
+    return session;
   }
 
   @override
@@ -780,31 +955,48 @@ class DemoRepository implements AppRepository {
     }
     final enrolled = _enrollments[session.courseId]?.toList() ?? const [];
     final records = _attendance[sessionId] ?? const {};
+    final detections = _detections[sessionId] ?? const {};
     final entries = enrolled.map((studentId) {
       final student = _users[studentId]!;
+      final detection = detections[studentId];
+      final presence = detection?.presenceState ?? DevicePresenceState.offline;
       return RosterEntry(
         studentId: studentId,
         studentCode: student.studentId,
         name: student.fullName,
         status: records[studentId],
         markedAt: _markedAt[sessionId]?[studentId],
-        rssi: _rssi[sessionId]?[studentId],
-        method: records.containsKey(studentId) ? 'ble/manual' : '',
+        method: _methods[sessionId]?[studentId] ?? '',
+        presenceState: presence,
+        positioningMethod: detection?.positioningMethod ?? '',
+        confidenceScore: detection?.confidenceScore ?? 0,
+        teacherDecision: detection?.teacherDecision ?? 'pending',
+        isDeviceBound: student.deviceStatus == DeviceStatus.approved,
       );
     }).toList()..sort((a, b) => a.studentCode.compareTo(b.studentCode));
-    final present = entries
-        .where((entry) => entry.status == AttendanceStatus.present)
-        .length;
-    final late = entries
-        .where((entry) => entry.status == AttendanceStatus.late)
-        .length;
-    final absent = entries.length - present - late;
+
     return LiveRoster(
       session: session,
       entries: entries,
-      presentCount: present,
-      lateCount: late,
-      absentCount: absent,
+      presentCount: entries
+          .where((e) => e.status == AttendanceStatus.present)
+          .length,
+      lateCount: entries.where((e) => e.status == AttendanceStatus.late).length,
+      absentCount: entries
+          .where((e) => e.status != AttendanceStatus.present && e.status != AttendanceStatus.late)
+          .length,
+      detectedCount: entries
+          .where((e) => e.presenceState == DevicePresenceState.detected)
+          .length,
+      uncertainCount: entries
+          .where((e) => e.presenceState == DevicePresenceState.uncertain)
+          .length,
+      undetectedCount: entries
+          .where((e) => e.presenceState == DevicePresenceState.undetected)
+          .length,
+      offlineCount: entries
+          .where((e) => e.presenceState == DevicePresenceState.offline)
+          .length,
     );
   }
 
@@ -825,6 +1017,7 @@ class DemoRepository implements AppRepository {
     }
     _attendance.putIfAbsent(sessionId, () => {})[studentId] = status;
     _markedAt.putIfAbsent(sessionId, () => {})[studentId] = DateTime.now();
+    _methods.putIfAbsent(sessionId, () => {})[studentId] = 'manual';
     _auditLog(
       'manual_attendance',
       'Marked ${_users[studentId]?.fullName} as ${status.value}. Reason: $reason',
@@ -847,6 +1040,7 @@ class DemoRepository implements AppRepository {
       final status = exceptions[studentId] ?? defaultStatus;
       _attendance.putIfAbsent(sessionId, () => {})[studentId] = status;
       _markedAt.putIfAbsent(sessionId, () => {})[studentId] = DateTime.now();
+      _methods.putIfAbsent(sessionId, () => {})[studentId] = 'roll_call';
     }
     _auditLog(
       'roll_call',
@@ -854,7 +1048,65 @@ class DemoRepository implements AppRepository {
     );
   }
 
-  Future<void> _closeSessionInternal(ClassSession session, AppUser user) async {
+  @override
+  Future<ClassSession> finalizeSession({
+    required String sessionId,
+    List<String>? confirmedStudentIds,
+    List<String> lateStudentIds = const [],
+  }) async {
+    _requireTeacher();
+    final session = _session(sessionId);
+    if (session.teacherId != _requireUser().id) {
+      throw const AppException('You do not own this session.');
+    }
+    final enrolled = _enrollments[session.courseId] ?? const {};
+    final detections = _detections[sessionId] ?? {};
+    final confirmedSet = confirmedStudentIds?.toSet();
+    final lateSet = lateStudentIds.toSet();
+
+    for (final studentId in enrolled) {
+      final existingMethod = _methods[sessionId]?[studentId];
+      if (existingMethod == 'manual' || existingMethod == 'roll_call') {
+        continue;
+      }
+      final det = detections[studentId];
+      AttendanceStatus status;
+      if (lateSet.contains(studentId)) {
+        status = AttendanceStatus.late;
+      } else if (confirmedSet != null && confirmedSet.contains(studentId)) {
+        status = AttendanceStatus.present;
+      } else if (confirmedSet == null &&
+          det?.presenceState == DevicePresenceState.detected) {
+        status = AttendanceStatus.present;
+      } else {
+        status = AttendanceStatus.absent;
+      }
+      _attendance.putIfAbsent(sessionId, () => {})[studentId] = status;
+      _markedAt.putIfAbsent(sessionId, () => {})[studentId] = DateTime.now();
+      _methods.putIfAbsent(sessionId, () => {})[studentId] =
+          det?.positioningMethod.isNotEmpty == true
+          ? det!.positioningMethod
+          : 'indoor_location';
+      if (det != null) {
+        det.teacherDecision =
+            (status == AttendanceStatus.present ||
+                    status == AttendanceStatus.late)
+                ? 'confirmed'
+                : 'rejected';
+      }
+    }
+    final now = DateTime.now();
+    _replaceSession(
+      session.withStatus('closed', closedAt: now, finalizedAt: now),
+    );
+    _auditLog(
+      'room_session_finalized',
+      'Finalized attendance for session ${session.id}.',
+    );
+    return _session(sessionId);
+  }
+
+  Future<void> _closeSessionInternal(ClassSession session) async {
     final enrolled = _enrollments[session.courseId] ?? const {};
     for (final studentId in enrolled) {
       _attendance
@@ -871,11 +1123,8 @@ class DemoRepository implements AppRepository {
     if (session.teacherId != _requireUser().id) {
       throw const AppException('You do not own this session.');
     }
-    await _closeSessionInternal(session, _requireUser());
-    _auditLog(
-      'session_closed',
-      'Closed attendance session ${session.shortId}.',
-    );
+    await _closeSessionInternal(session);
+    _auditLog('session_closed', 'Closed attendance session ${session.id}.');
     return _session(sessionId);
   }
 
@@ -921,7 +1170,7 @@ class DemoRepository implements AppRepository {
           lateCount: late,
           absentCount: absent,
           percentage: percentage.toDouble(),
-          atRisk: percentage < 75,
+          atRisk: percentage < _indoorConfig.attendanceThreshold,
         ),
       );
     }
@@ -939,7 +1188,7 @@ class DemoRepository implements AppRepository {
           )
           .toList(),
       rows: rows,
-      threshold: 75,
+      threshold: _indoorConfig.attendanceThreshold,
     );
   }
 
@@ -954,14 +1203,30 @@ class DemoRepository implements AppRepository {
       orElse: () => null,
     );
     if (open == null) return null;
-    return OpenSession(session: open, course: _withCount(_course(courseId)));
+    final room = (open.roomId ?? '').isEmpty
+        ? null
+        : _rooms.cast<Room?>().firstWhere(
+            (r) => r?.id == open.roomId,
+            orElse: () => null,
+          );
+    return OpenSession(
+      session: open,
+      course: _withCount(_course(courseId)),
+      room: room,
+    );
   }
 
   @override
-  Future<PresentResult> markPresent({
+  Future<PresentResult> submitRoomPresenceProbe({
     required String sessionId,
-    required String token,
-    required int rssi,
+    required String roomId,
+    required DevicePresenceState presenceState,
+    required String positioningMethod,
+    required double confidenceScore,
+    double? computedXM,
+    double? computedYM,
+    double? distanceFromRoomM,
+    Map<String, dynamic> signalSummary = const {},
     required String deviceSignature,
     required String clientRequestId,
   }) async {
@@ -973,59 +1238,53 @@ class DemoRepository implements AppRepository {
     if (!_isEnrolled(session.courseId, user.id)) {
       throw const AppException('You are not enrolled in this course.');
     }
-    final payload = TokenCodec.parse(token);
-    if (payload == null || payload.sessionShortId != session.shortId) {
-      throw const AppException('Invalid attendance token.');
-    }
-    final expected = TokenCodec.create(
-      secret: _sessionSecret,
-      sessionShortId: session.shortId,
-      step: payload.step,
-    );
-    if (expected != token) {
-      throw const AppException('Token signature is invalid.');
-    }
-    final now = DateTime.now();
-    final currentStep =
-        now.difference(session.startsAt).inSeconds ~/ session.ttlSeconds;
-    final graceSteps = 300 ~/ session.ttlSeconds;
-    if (payload.step > currentStep + 1) {
-      throw const AppException('Token is not active yet.');
-    }
-    if (payload.step < currentStep - graceSteps) {
+    if (user.deviceStatus != DeviceStatus.approved) {
       throw const AppException(
-        'Token has expired. Scan the live signal again.',
+        'Device is not approved. Bind this phone first.',
       );
     }
     final secret = _deviceSecrets[user.id];
     if (secret != null) {
-      final signature = Hmac(
+      final expectedSig = Hmac(
         sha256,
         utf8.encode(secret),
-      ).convert(utf8.encode('$sessionId:$token:$clientRequestId')).toString();
-      if (signature != deviceSignature) {
+      ).convert(utf8.encode('$sessionId:$roomId:$clientRequestId')).toString();
+      if (expectedSig != deviceSignature) {
         throw const AppException('Device signature is invalid.');
       }
     }
-    final existing = _attendance[sessionId]?[user.id];
-    if (existing != null) {
-      return PresentResult(
-        status: existing,
-        message: 'Attendance is already recorded.',
-        duplicate: true,
-      );
+
+    // Never trust unverified presence states: require calibrated/RTT method + confidence threshold
+    DevicePresenceState verified;
+    String message;
+    if ((positioningMethod == 'wifi_rtt' ||
+            positioningMethod == 'wifi_fingerprint') &&
+        confidenceScore >= _indoorConfig.minConfidenceScore &&
+        presenceState == DevicePresenceState.detected) {
+      verified = DevicePresenceState.detected;
+      message = 'Detected inside classroom. Waiting for teacher confirmation.';
+    } else if (presenceState == DevicePresenceState.undetected) {
+      verified = DevicePresenceState.undetected;
+      message = 'Outside selected classroom boundary.';
+    } else {
+      verified = DevicePresenceState.uncertain;
+      message = 'Location signal uncertain. Marked for teacher review.';
     }
-    final late =
-        payload.step * session.ttlSeconds > session.lateAfterMinutes * 60;
-    final status = late ? AttendanceStatus.late : AttendanceStatus.present;
-    _attendance.putIfAbsent(sessionId, () => {})[user.id] = status;
-    _markedAt.putIfAbsent(sessionId, () => {})[user.id] = now;
-    _rssi.putIfAbsent(sessionId, () => {})[user.id] = rssi;
+
+    _detections.putIfAbsent(sessionId, () => {})[user.id] = _DemoDetection(
+      presenceState: verified,
+      positioningMethod: positioningMethod,
+      confidenceScore: confidenceScore,
+    );
+
     return PresentResult(
-      status: status,
-      message: late
-          ? 'Marked late. You checked in after the grace period.'
-          : 'Attendance recorded successfully.',
+      status: verified == DevicePresenceState.detected
+          ? AttendanceStatus.present
+          : AttendanceStatus.partial,
+      presenceState: verified,
+      confidenceScore: confidenceScore,
+      positioningMethod: positioningMethod,
+      message: message,
     );
   }
 
@@ -1068,19 +1327,305 @@ class DemoRepository implements AppRepository {
       lateCount: late,
       absentCount: total - present - late - partial,
       percentage: percentage.toDouble(),
-      threshold: 75,
+      threshold: _indoorConfig.attendanceThreshold,
       sessions: sessions,
     );
   }
 
   @override
-  Future<AppSettingsData> settings() async => const AppSettingsData(
-    attendanceThreshold: 75,
-    lateAfterMinutes: 10,
-    tokenTtlSeconds: 30,
-    offlineGraceSeconds: 300,
-    rssiThreshold: -70,
-  );
+  Future<IndoorLocationConfig> indoorConfig() async => _indoorConfig;
+
+  @override
+  Future<IndoorLocationConfig> updateIndoorConfig(
+    IndoorLocationConfig config,
+  ) async {
+    _requireAdmin();
+    _indoorConfig = config;
+    _auditLog(
+      'indoor_config_updated',
+      'Updated indoor config mode=${config.preferredMode}.',
+    );
+    return _indoorConfig;
+  }
+
+  @override
+  Future<List<Building>> buildings() async => List.unmodifiable(_buildings);
+
+  @override
+  Future<Building> saveBuilding({
+    String? id,
+    required String name,
+    required String code,
+    required double latitude,
+    required double longitude,
+    double geofenceRadiusM = 120,
+  }) async {
+    _requireAdmin();
+    final item = Building(
+      id: id ?? _newId('bldg'),
+      name: name.trim(),
+      code: code.trim().toUpperCase(),
+      latitude: latitude,
+      longitude: longitude,
+      geofenceRadiusM: geofenceRadiusM,
+    );
+    final idx = _buildings.indexWhere((b) => b.id == item.id);
+    if (idx >= 0) {
+      _buildings[idx] = item;
+    } else {
+      _buildings.add(item);
+    }
+    _auditLog('building_saved', 'Saved building ${item.code}.');
+    return item;
+  }
+
+  @override
+  Future<void> deleteBuilding(String id) async {
+    _requireAdmin();
+    _buildings.removeWhere((b) => b.id == id);
+    _floors.removeWhere((f) => f.buildingId == id);
+    _rooms.removeWhere((r) => r.buildingId == id);
+    _auditLog('building_deleted', 'Deleted building $id.');
+  }
+
+  @override
+  Future<List<Floor>> floors(String buildingId) async =>
+      _floors.where((f) => f.buildingId == buildingId).toList()
+        ..sort((a, b) => a.floorNumber.compareTo(b.floorNumber));
+
+  @override
+  Future<Floor> saveFloor({
+    String? id,
+    required String buildingId,
+    required int floorNumber,
+    required String name,
+    double widthM = 40,
+    double lengthM = 30,
+    double elevationM = 0,
+  }) async {
+    _requireAdmin();
+    final item = Floor(
+      id: id ?? _newId('floor'),
+      buildingId: buildingId,
+      floorNumber: floorNumber,
+      name: name.trim().isEmpty ? 'Floor $floorNumber' : name.trim(),
+      widthM: widthM,
+      lengthM: lengthM,
+      elevationM: elevationM,
+    );
+    final idx = _floors.indexWhere((f) => f.id == item.id);
+    if (idx >= 0) {
+      _floors[idx] = item;
+    } else {
+      _floors.add(item);
+    }
+    _auditLog('floor_saved', 'Saved ${item.name}.');
+    return item;
+  }
+
+  @override
+  Future<void> deleteFloor(String id) async {
+    _requireAdmin();
+    _floors.removeWhere((f) => f.id == id);
+    _rooms.removeWhere((r) => r.floorId == id);
+    _auditLog('floor_deleted', 'Deleted floor $id.');
+  }
+
+  @override
+  Future<List<Room>> rooms({String? buildingId, String? floorId}) async {
+    return _rooms.where((r) {
+      if (buildingId != null &&
+          buildingId.isNotEmpty &&
+          r.buildingId != buildingId) {
+        return false;
+      }
+      if (floorId != null && floorId.isNotEmpty && r.floorId != floorId) {
+        return false;
+      }
+      return true;
+    }).toList();
+  }
+
+  @override
+  Future<Room> saveRoom({
+    String? id,
+    required String buildingId,
+    required String floorId,
+    required String code,
+    required String name,
+    double centerLat = 0,
+    double centerLon = 0,
+    double widthM = 8,
+    double lengthM = 10,
+    double heightM = 3.2,
+    double originXM = 2,
+    double originYM = 2,
+    double rotationDeg = 0,
+    RoomBoundaryType boundaryType = RoomBoundaryType.rectangle,
+    List<RoomPoint> boundaryPoints = const [],
+    String positioningMode = 'auto',
+    double minConfidenceScore = 0.65,
+    int lateAfterMinutes = 10,
+    int attendanceThreshold = 75,
+  }) async {
+    _requireAdmin();
+    final bldg = _buildings.firstWhere(
+      (b) => b.id == buildingId,
+      orElse: () => throw const AppException('Building not found.'),
+    );
+    final floor = _floors.firstWhere(
+      (f) => f.id == floorId,
+      orElse: () => throw const AppException('Floor not found.'),
+    );
+    final item = Room(
+      id: id ?? _newId('room'),
+      buildingId: buildingId,
+      floorId: floorId,
+      buildingName: bldg.name,
+      floorName: floor.name,
+      code: code.trim().toUpperCase(),
+      name: name.trim(),
+      centerLat: centerLat,
+      centerLon: centerLon,
+      widthM: widthM,
+      lengthM: lengthM,
+      heightM: heightM,
+      originXM: originXM,
+      originYM: originYM,
+      rotationDeg: rotationDeg,
+      boundaryType: boundaryType,
+      boundaryPoints: boundaryPoints,
+      positioningMode: positioningMode,
+      minConfidenceScore: minConfidenceScore,
+      lateAfterMinutes: lateAfterMinutes,
+      attendanceThreshold: attendanceThreshold,
+    );
+    final idx = _rooms.indexWhere((r) => r.id == item.id);
+    if (idx >= 0) {
+      _rooms[idx] = item;
+    } else {
+      _rooms.add(item);
+    }
+    _auditLog('room_saved', 'Saved room ${item.code}.');
+    return item;
+  }
+
+  @override
+  Future<void> deleteRoom(String id) async {
+    _requireAdmin();
+    _rooms.removeWhere((r) => r.id == id);
+    _auditLog('room_deleted', 'Deleted room $id.');
+  }
+
+  @override
+  Future<List<RoomAccessPoint>> roomAccessPoints(String floorId) async =>
+      _accessPoints.where((ap) => ap.floorId == floorId).toList();
+
+  @override
+  Future<RoomAccessPoint> saveRoomAccessPoint({
+    required String buildingId,
+    required String floorId,
+    String? roomId,
+    required String bssid,
+    String ssid = '',
+    double posXM = 0,
+    double posYM = 0,
+    bool supportsRtt = false,
+  }) async {
+    _requireAdmin();
+    final item = RoomAccessPoint(
+      id: _newId('ap'),
+      buildingId: buildingId,
+      floorId: floorId,
+      roomId: roomId,
+      bssid: bssid.toLowerCase(),
+      ssid: ssid,
+      posXM: posXM,
+      posYM: posYM,
+      supportsRtt: supportsRtt,
+    );
+    _accessPoints.removeWhere(
+      (ap) => ap.floorId == floorId && ap.bssid == item.bssid,
+    );
+    _accessPoints.add(item);
+    return item;
+  }
+
+  @override
+  Future<List<RoomWifiFingerprint>> roomFingerprints(String roomId) async =>
+      List.unmodifiable(_fingerprints[roomId] ?? const []);
+
+  @override
+  Future<RoomWifiFingerprint> recordRoomFingerprint({
+    required String roomId,
+    required List<WifiSignalSample> samples,
+    String deviceModel = '',
+  }) async {
+    _requireAdmin();
+    final fp = RoomWifiFingerprint(
+      id: _newId('fp'),
+      roomId: roomId,
+      samples: samples,
+      deviceModel: deviceModel,
+      createdAt: DateTime.now(),
+    );
+    _fingerprints.putIfAbsent(roomId, () => []).insert(0, fp);
+    _auditLog('room_fingerprint_captured', 'Recorded fingerprint for $roomId.');
+    return fp;
+  }
+
+  @override
+  Future<List<RoomAssignment>> roomAssignments(String roomId) async =>
+      List.unmodifiable(_roomAssignments[roomId] ?? const []);
+
+  @override
+  Future<void> assignRoomUsers({
+    required String roomId,
+    required List<String> teacherIds,
+    required List<String> studentIds,
+  }) async {
+    _requireAdmin();
+    final list = <RoomAssignment>[];
+    for (final uid in teacherIds) {
+      final user = _users[uid];
+      if (user != null) {
+        list.add(
+          RoomAssignment(
+            id: _newId('assign'),
+            roomId: roomId,
+            userId: uid,
+            role: UserRole.teacher,
+            userName: user.fullName,
+            identifier: user.identifier,
+          ),
+        );
+      }
+    }
+    for (final uid in studentIds) {
+      final user = _users[uid];
+      if (user != null) {
+        list.add(
+          RoomAssignment(
+            id: _newId('assign'),
+            roomId: roomId,
+            userId: uid,
+            role: UserRole.student,
+            userName: user.fullName,
+            identifier: user.identifier,
+          ),
+        );
+      }
+    }
+    _roomAssignments[roomId] = list;
+    _auditLog('room_assignments_updated', 'Updated assignments for $roomId.');
+  }
+
+  @override
+  Future<List<AppUser>> allUsers() async {
+    _requireAdmin();
+    return _users.values.toList()
+      ..sort((a, b) => a.role.index.compareTo(b.role.index));
+  }
 
   @override
   Future<List<AppUser>> pendingUsers() async {

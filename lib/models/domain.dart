@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 enum UserRole {
   admin,
@@ -103,6 +104,44 @@ enum DeviceStatus {
   String get value => name;
 }
 
+enum DevicePresenceState {
+  detected,
+  undetected,
+  offline,
+  uncertain;
+
+  static DevicePresenceState parse(String? value) {
+    switch (value?.toLowerCase()) {
+      case 'detected':
+        return DevicePresenceState.detected;
+      case 'undetected':
+        return DevicePresenceState.undetected;
+      case 'uncertain':
+        return DevicePresenceState.uncertain;
+      default:
+        return DevicePresenceState.offline;
+    }
+  }
+
+  String get value => name;
+}
+
+enum RoomBoundaryType {
+  rectangle,
+  polygon;
+
+  static RoomBoundaryType parse(String? value) {
+    switch (value?.toLowerCase()) {
+      case 'polygon':
+        return RoomBoundaryType.polygon;
+      default:
+        return RoomBoundaryType.rectangle;
+    }
+  }
+
+  String get value => name;
+}
+
 String _str(Object? value, [String fallback = '']) =>
     value == null ? fallback : value.toString();
 
@@ -115,6 +154,15 @@ int _int(Object? value, [int fallback = 0]) {
 double _double(Object? value, [double fallback = 0]) {
   if (value is num) return value.toDouble();
   return double.tryParse(value?.toString() ?? '') ?? fallback;
+}
+
+bool _bool(Object? value, [bool fallback = false]) {
+  if (value is bool) return value;
+  if (value is String) {
+    if (value.toLowerCase() == 'true') return true;
+    if (value.toLowerCase() == 'false') return false;
+  }
+  return fallback;
 }
 
 DateTime? _date(Object? value) {
@@ -211,6 +259,10 @@ class AppUser {
   AppUser copyWith({
     AccountStatus? status,
     DeviceStatus? deviceStatus,
+    String? fullName,
+    String? fullNameBn,
+    String? email,
+    String? phone,
     String? semesterId,
     String? semesterName,
   }) {
@@ -218,8 +270,8 @@ class AppUser {
       id: id,
       role: role,
       status: status ?? this.status,
-      fullName: fullName,
-      fullNameBn: fullNameBn,
+      fullName: fullName ?? this.fullName,
+      fullNameBn: fullNameBn ?? this.fullNameBn,
       studentId: studentId,
       teacherId: teacherId,
       departmentId: departmentId,
@@ -227,8 +279,8 @@ class AppUser {
       semesterId: semesterId ?? this.semesterId,
       semesterName: semesterName ?? this.semesterName,
       sessionLabel: sessionLabel,
-      email: email,
-      phone: phone,
+      email: email ?? this.email,
+      phone: phone ?? this.phone,
       deviceStatus: deviceStatus ?? this.deviceStatus,
     );
   }
@@ -272,6 +324,478 @@ class AppUser {
   };
 }
 
+class Building {
+  const Building({
+    required this.id,
+    required this.name,
+    required this.code,
+    required this.latitude,
+    required this.longitude,
+    this.geofenceRadiusM = 120,
+  });
+
+  final String id;
+  final String name;
+  final String code;
+  final double latitude;
+  final double longitude;
+  final double geofenceRadiusM;
+
+  factory Building.fromJson(Map<String, dynamic> json) => Building(
+    id: _str(json['id']),
+    name: _str(json['name']),
+    code: _str(json['code']),
+    latitude: _double(json['latitude']),
+    longitude: _double(json['longitude']),
+    geofenceRadiusM: _double(json['geofence_radius_m'], 120),
+  );
+}
+
+class Floor {
+  const Floor({
+    required this.id,
+    required this.buildingId,
+    required this.floorNumber,
+    required this.name,
+    this.widthM = 40,
+    this.lengthM = 30,
+    this.elevationM = 0,
+  });
+
+  final String id;
+  final String buildingId;
+  final int floorNumber;
+  final String name;
+  final double widthM;
+  final double lengthM;
+  final double elevationM;
+
+  factory Floor.fromJson(Map<String, dynamic> json) => Floor(
+    id: _str(json['id']),
+    buildingId: _str(json['building_id']),
+    floorNumber: _int(json['floor_number'], 1),
+    name: _str(json['name'], 'Floor ${_int(json['floor_number'], 1)}'),
+    widthM: _double(json['width_m'], 40),
+    lengthM: _double(json['length_m'], 30),
+    elevationM: _double(json['elevation_m'], 0),
+  );
+}
+
+class RoomPoint {
+  const RoomPoint({required this.x, required this.y});
+
+  final double x;
+  final double y;
+
+  Map<String, dynamic> toJson() => {'x': x, 'y': y};
+
+  factory RoomPoint.fromJson(Map<String, dynamic> json) =>
+      RoomPoint(x: _double(json['x']), y: _double(json['y']));
+}
+
+class Room {
+  const Room({
+    required this.id,
+    required this.buildingId,
+    required this.floorId,
+    required this.code,
+    required this.name,
+    this.buildingName = '',
+    this.floorName = '',
+    this.centerLat = 0,
+    this.centerLon = 0,
+    this.widthM = 8,
+    this.lengthM = 10,
+    this.heightM = 3.2,
+    this.originXM = 2,
+    this.originYM = 2,
+    this.rotationDeg = 0,
+    this.boundaryType = RoomBoundaryType.rectangle,
+    this.boundaryPoints = const [],
+    this.positioningMode = 'auto',
+    this.minConfidenceScore = 0.65,
+    this.lateAfterMinutes = 10,
+    this.attendanceThreshold = 75,
+    this.isActive = true,
+  });
+
+  final String id;
+  final String buildingId;
+  final String floorId;
+  final String buildingName;
+  final String floorName;
+  final String code;
+  final String name;
+  final double centerLat;
+  final double centerLon;
+  final double widthM;
+  final double lengthM;
+  final double heightM;
+  final double originXM;
+  final double originYM;
+  final double rotationDeg;
+  final RoomBoundaryType boundaryType;
+  final List<RoomPoint> boundaryPoints;
+  final String positioningMode;
+  final double minConfidenceScore;
+  final int lateAfterMinutes;
+  final int attendanceThreshold;
+  final bool isActive;
+
+  List<RoomPoint> effectivePolygon() {
+    if (boundaryType == RoomBoundaryType.polygon &&
+        boundaryPoints.length >= 3) {
+      return boundaryPoints;
+    }
+    final cx = originXM + widthM / 2;
+    final cy = originYM + lengthM / 2;
+    final rad = rotationDeg * math.pi / 180.0;
+    final cosA = math.cos(rad);
+    final sinA = math.sin(rad);
+    final localCorners = [
+      RoomPoint(x: -widthM / 2, y: -lengthM / 2),
+      RoomPoint(x: widthM / 2, y: -lengthM / 2),
+      RoomPoint(x: widthM / 2, y: lengthM / 2),
+      RoomPoint(x: -widthM / 2, y: lengthM / 2),
+    ];
+    return localCorners
+        .map(
+          (p) => RoomPoint(
+            x: cx + p.x * cosA - p.y * sinA,
+            y: cy + p.x * sinA + p.y * cosA,
+          ),
+        )
+        .toList();
+  }
+
+  Room copyWith({
+    String? code,
+    String? name,
+    double? centerLat,
+    double? centerLon,
+    double? widthM,
+    double? lengthM,
+    double? heightM,
+    double? originXM,
+    double? originYM,
+    double? rotationDeg,
+    RoomBoundaryType? boundaryType,
+    List<RoomPoint>? boundaryPoints,
+    String? positioningMode,
+    double? minConfidenceScore,
+    int? lateAfterMinutes,
+    int? attendanceThreshold,
+  }) {
+    return Room(
+      id: id,
+      buildingId: buildingId,
+      floorId: floorId,
+      buildingName: buildingName,
+      floorName: floorName,
+      code: code ?? this.code,
+      name: name ?? this.name,
+      centerLat: centerLat ?? this.centerLat,
+      centerLon: centerLon ?? this.centerLon,
+      widthM: widthM ?? this.widthM,
+      lengthM: lengthM ?? this.lengthM,
+      heightM: heightM ?? this.heightM,
+      originXM: originXM ?? this.originXM,
+      originYM: originYM ?? this.originYM,
+      rotationDeg: rotationDeg ?? this.rotationDeg,
+      boundaryType: boundaryType ?? this.boundaryType,
+      boundaryPoints: boundaryPoints ?? this.boundaryPoints,
+      positioningMode: positioningMode ?? this.positioningMode,
+      minConfidenceScore: minConfidenceScore ?? this.minConfidenceScore,
+      lateAfterMinutes: lateAfterMinutes ?? this.lateAfterMinutes,
+      attendanceThreshold: attendanceThreshold ?? this.attendanceThreshold,
+      isActive: isActive,
+    );
+  }
+
+  factory Room.fromJson(Map<String, dynamic> json) {
+    final building = _map(json['buildings']);
+    final floor = _map(json['floors']);
+    final rawPoints = json['boundary_points'] as List? ?? const [];
+    return Room(
+      id: _str(json['id']),
+      buildingId: _str(json['building_id']),
+      floorId: _str(json['floor_id']),
+      buildingName: _str(building['name']),
+      floorName: _str(floor['name']),
+      code: _str(json['code']),
+      name: _str(json['name']),
+      centerLat: _double(json['center_lat']),
+      centerLon: _double(json['center_lon']),
+      widthM: _double(json['width_m'], 8),
+      lengthM: _double(json['length_m'], 10),
+      heightM: _double(json['height_m'], 3.2),
+      originXM: _double(json['origin_x_m'], 2),
+      originYM: _double(json['origin_y_m'], 2),
+      rotationDeg: _double(json['rotation_deg']),
+      boundaryType: RoomBoundaryType.parse(_str(json['boundary_type'])),
+      boundaryPoints: rawPoints
+          .map((item) => RoomPoint.fromJson(_map(item)))
+          .toList(),
+      positioningMode: _str(json['positioning_mode'], 'auto'),
+      minConfidenceScore: _double(json['min_confidence_score'], 0.65),
+      lateAfterMinutes: _int(json['late_after_minutes'], 10),
+      attendanceThreshold: _int(json['attendance_threshold'], 75),
+      isActive: _bool(json['is_active'], true),
+    );
+  }
+}
+
+class RoomAccessPoint {
+  const RoomAccessPoint({
+    required this.id,
+    required this.buildingId,
+    required this.floorId,
+    this.roomId,
+    required this.bssid,
+    this.ssid = '',
+    this.posXM = 0,
+    this.posYM = 0,
+    this.posZM = 2.5,
+    this.supportsRtt = false,
+  });
+
+  final String id;
+  final String buildingId;
+  final String floorId;
+  final String? roomId;
+  final String bssid;
+  final String ssid;
+  final double posXM;
+  final double posYM;
+  final double posZM;
+  final bool supportsRtt;
+
+  factory RoomAccessPoint.fromJson(Map<String, dynamic> json) =>
+      RoomAccessPoint(
+        id: _str(json['id']),
+        buildingId: _str(json['building_id']),
+        floorId: _str(json['floor_id']),
+        roomId: json['room_id']?.toString(),
+        bssid: _str(json['bssid']).toLowerCase(),
+        ssid: _str(json['ssid']),
+        posXM: _double(json['pos_x_m']),
+        posYM: _double(json['pos_y_m']),
+        posZM: _double(json['pos_z_m'], 2.5),
+        supportsRtt: _bool(json['supports_rtt']),
+      );
+}
+
+class WifiSignalSample {
+  const WifiSignalSample({
+    required this.bssid,
+    required this.rssi,
+    this.ssid = '',
+    this.frequencyMhz = 2412,
+    this.is80211mcResponder = false,
+    this.rttDistanceMm,
+    this.rttStdDevMm,
+  });
+
+  final String bssid;
+  final int rssi;
+  final String ssid;
+  final int frequencyMhz;
+  final bool is80211mcResponder;
+  final int? rttDistanceMm;
+  final int? rttStdDevMm;
+
+  Map<String, dynamic> toJson() => {
+    'bssid': bssid.toLowerCase(),
+    'rssi': rssi,
+    'ssid': ssid,
+    'frequency_mhz': frequencyMhz,
+    'is_80211mc_responder': is80211mcResponder,
+    if (rttDistanceMm != null) 'rtt_distance_mm': rttDistanceMm,
+    if (rttStdDevMm != null) 'rtt_std_dev_mm': rttStdDevMm,
+  };
+
+  factory WifiSignalSample.fromJson(Map<String, dynamic> json) =>
+      WifiSignalSample(
+        bssid: _str(json['bssid']).toLowerCase(),
+        rssi: _int(json['rssi'], -95),
+        ssid: _str(json['ssid']),
+        frequencyMhz: _int(json['frequency_mhz'], 2412),
+        is80211mcResponder: _bool(json['is_80211mc_responder']),
+        rttDistanceMm: json['rtt_distance_mm'] == null
+            ? null
+            : _int(json['rtt_distance_mm']),
+        rttStdDevMm: json['rtt_std_dev_mm'] == null
+            ? null
+            : _int(json['rtt_std_dev_mm']),
+      );
+}
+
+class RoomWifiFingerprint {
+  const RoomWifiFingerprint({
+    required this.id,
+    required this.roomId,
+    required this.samples,
+    this.deviceModel = '',
+    required this.createdAt,
+  });
+
+  final String id;
+  final String roomId;
+  final List<WifiSignalSample> samples;
+  final String deviceModel;
+  final DateTime createdAt;
+
+  factory RoomWifiFingerprint.fromJson(Map<String, dynamic> json) {
+    final rawSamples = json['samples'] as List? ?? const [];
+    return RoomWifiFingerprint(
+      id: _str(json['id']),
+      roomId: _str(json['room_id']),
+      samples: rawSamples
+          .map((item) => WifiSignalSample.fromJson(_map(item)))
+          .toList(),
+      deviceModel: _str(json['device_model']),
+      createdAt: _date(json['created_at']) ?? DateTime.now(),
+    );
+  }
+}
+
+class RoomAssignment {
+  const RoomAssignment({
+    required this.id,
+    required this.roomId,
+    required this.userId,
+    required this.role,
+    this.userName = '',
+    this.identifier = '',
+  });
+
+  final String id;
+  final String roomId;
+  final String userId;
+  final UserRole role;
+  final String userName;
+  final String identifier;
+
+  factory RoomAssignment.fromJson(Map<String, dynamic> json) {
+    final user = _map(json['users']);
+    final studentId = _str(user['student_id']);
+    final teacherId = _str(user['teacher_id']);
+    return RoomAssignment(
+      id: _str(json['id']),
+      roomId: _str(json['room_id']),
+      userId: _str(json['user_id']),
+      role: UserRole.parse(_str(json['assignment_role'], 'student')),
+      userName: _str(user['full_name']),
+      identifier: studentId.isNotEmpty ? studentId : teacherId,
+    );
+  }
+}
+
+class HardwareCapabilities {
+  const HardwareCapabilities({
+    required this.platform,
+    required this.wifiSupported,
+    required this.wifiEnabled,
+    required this.rttSupported,
+    required this.locationSupported,
+    required this.locationEnabled,
+    required this.locationPermissionGranted,
+    required this.nearbyWifiPermissionGranted,
+    required this.barometerSupported,
+    this.limitationReason = '',
+  });
+
+  final String platform;
+  final bool wifiSupported;
+  final bool wifiEnabled;
+  final bool rttSupported;
+  final bool locationSupported;
+  final bool locationEnabled;
+  final bool locationPermissionGranted;
+  final bool nearbyWifiPermissionGranted;
+  final bool barometerSupported;
+  final String limitationReason;
+
+  factory HardwareCapabilities.fromJson(Map<String, dynamic> json) =>
+      HardwareCapabilities(
+        platform: _str(json['platform'], 'unknown'),
+        wifiSupported: _bool(json['wifi_supported']),
+        wifiEnabled: _bool(json['wifi_enabled']),
+        rttSupported: _bool(json['rtt_supported']),
+        locationSupported: _bool(json['location_supported']),
+        locationEnabled: _bool(json['location_enabled']),
+        locationPermissionGranted: _bool(json['location_permission_granted']),
+        nearbyWifiPermissionGranted: _bool(
+          json['nearby_wifi_permission_granted'],
+        ),
+        barometerSupported: _bool(json['barometer_supported']),
+        limitationReason: _str(json['limitation_reason']),
+      );
+}
+
+class IndoorProbePayload {
+  const IndoorProbePayload({
+    required this.capturedAt,
+    this.latitude,
+    this.longitude,
+    this.gpsAccuracyM,
+    this.pressureHpa,
+    this.connectedBssid = '',
+    this.connectedSsid = '',
+    this.connectedRssi,
+    this.wifiSamples = const [],
+    this.limitationNote = '',
+  });
+
+  final DateTime capturedAt;
+  final double? latitude;
+  final double? longitude;
+  final double? gpsAccuracyM;
+  final double? pressureHpa;
+  final String connectedBssid;
+  final String connectedSsid;
+  final int? connectedRssi;
+  final List<WifiSignalSample> wifiSamples;
+  final String limitationNote;
+
+  Map<String, dynamic> toJson() => {
+    'captured_at': capturedAt.toIso8601String(),
+    if (latitude != null) 'latitude': latitude,
+    if (longitude != null) 'longitude': longitude,
+    if (gpsAccuracyM != null) 'gps_accuracy_m': gpsAccuracyM,
+    if (pressureHpa != null) 'pressure_hpa': pressureHpa,
+    'connected_bssid': connectedBssid,
+    'connected_ssid': connectedSsid,
+    if (connectedRssi != null) 'connected_rssi': connectedRssi,
+    'wifi_samples': wifiSamples.map((s) => s.toJson()).toList(),
+    'limitation_note': limitationNote,
+  };
+
+  factory IndoorProbePayload.fromJson(Map<String, dynamic> json) =>
+      IndoorProbePayload(
+        capturedAt: _date(json['captured_at']) ?? DateTime.now(),
+        latitude: json['latitude'] == null ? null : _double(json['latitude']),
+        longitude: json['longitude'] == null
+            ? null
+            : _double(json['longitude']),
+        gpsAccuracyM: json['gps_accuracy_m'] == null
+            ? null
+            : _double(json['gps_accuracy_m']),
+        pressureHpa: json['pressure_hpa'] == null
+            ? null
+            : _double(json['pressure_hpa']),
+        connectedBssid: _str(json['connected_bssid']),
+        connectedSsid: _str(json['connected_ssid']),
+        connectedRssi: json['connected_rssi'] == null
+            ? null
+            : _int(json['connected_rssi']),
+        wifiSamples: (json['wifi_samples'] as List? ?? const [])
+            .map((e) => WifiSignalSample.fromJson(_map(e)))
+            .toList(),
+        limitationNote: _str(json['limitation_note']),
+      );
+}
+
 class Course {
   const Course({
     required this.id,
@@ -283,6 +807,7 @@ class Course {
     required this.termId,
     required this.section,
     required this.room,
+    this.roomId,
     required this.schedule,
     required this.studentCount,
     this.teacherName = '',
@@ -300,6 +825,7 @@ class Course {
   final String termId;
   final String section;
   final String room;
+  final String? roomId;
   final String schedule;
   final int studentCount;
   final String teacherName;
@@ -321,6 +847,7 @@ class Course {
       termId: _str(json['term_id']),
       section: _str(json['section'], 'A'),
       room: _str(json['room']),
+      roomId: json['room_id']?.toString(),
       schedule: _str(json['schedule']),
       studentCount: _int(json['student_count']),
       teacherName: _str(_map(json['users'])['full_name']),
@@ -340,12 +867,13 @@ class ClassSession {
     required this.startsAt,
     this.endsAt,
     this.closedAt,
+    this.finalizedAt,
     required this.status,
+    this.roomId,
+    this.roomCode = '',
     this.courseCode = '',
     this.courseTitle = '',
-    this.ttlSeconds = 30,
     this.lateAfterMinutes = 10,
-    this.rssiThreshold = -70,
     this.presentCount = 0,
     this.lateCount = 0,
     this.absentCount = 0,
@@ -359,12 +887,13 @@ class ClassSession {
   final DateTime startsAt;
   final DateTime? endsAt;
   final DateTime? closedAt;
+  final DateTime? finalizedAt;
   final String status;
+  final String? roomId;
+  final String roomCode;
   final String courseCode;
   final String courseTitle;
-  final int ttlSeconds;
   final int lateAfterMinutes;
-  final int rssiThreshold;
   final int presentCount;
   final int lateCount;
   final int absentCount;
@@ -382,12 +911,13 @@ class ClassSession {
       startsAt: _date(json['starts_at']) ?? DateTime.now(),
       endsAt: _date(json['ends_at']),
       closedAt: _date(json['closed_at']),
+      finalizedAt: _date(json['finalized_at']),
       status: _str(json['status'], 'open'),
+      roomId: json['room_id']?.toString(),
+      roomCode: _str(course['room']),
       courseCode: _str(course['code']),
       courseTitle: _str(course['title']),
-      ttlSeconds: _int(json['token_ttl_seconds'], 30),
       lateAfterMinutes: _int(json['late_after_minutes'], 10),
-      rssiThreshold: _int(json['rssi_threshold'], -70),
       presentCount: _int(json['present_count']),
       lateCount: _int(json['late_count']),
       absentCount: _int(json['absent_count']),
@@ -405,8 +935,7 @@ class AttendanceRecord {
     required this.markedAt,
     this.studentName = '',
     this.studentCode = '',
-    this.method = 'ble',
-    this.rssi,
+    this.method = 'indoor_location',
     this.isManual = false,
     this.overrideReason = '',
   });
@@ -419,7 +948,6 @@ class AttendanceRecord {
   final String studentName;
   final String studentCode;
   final String method;
-  final int? rssi;
   final bool isManual;
   final String overrideReason;
 
@@ -435,8 +963,7 @@ class AttendanceRecord {
       markedAt: _date(json['marked_at']) ?? DateTime.now(),
       studentName: _str(user['full_name']),
       studentCode: _str(user['student_id']),
-      method: _str(json['method'], 'ble'),
-      rssi: json['rssi'] == null ? null : _int(json['rssi']),
+      method: _str(json['method'], 'indoor_location'),
       isManual: json['is_manual'] == true,
       overrideReason: _str(json['override_reason']),
     );
@@ -450,8 +977,12 @@ class RosterEntry {
     required this.name,
     this.status,
     this.markedAt,
-    this.rssi,
     this.method = '',
+    this.presenceState = DevicePresenceState.offline,
+    this.positioningMethod = '',
+    this.confidenceScore = 0,
+    this.teacherDecision = 'pending',
+    this.isDeviceBound = false,
   });
 
   final String studentId;
@@ -459,8 +990,12 @@ class RosterEntry {
   final String name;
   final AttendanceStatus? status;
   final DateTime? markedAt;
-  final int? rssi;
   final String method;
+  final DevicePresenceState presenceState;
+  final String positioningMethod;
+  final double confidenceScore;
+  final String teacherDecision;
+  final bool isDeviceBound;
 
   factory RosterEntry.fromJson(Map<String, dynamic> json) => RosterEntry(
     studentId: _str(json['student_id']),
@@ -468,8 +1003,12 @@ class RosterEntry {
     name: _str(json['full_name']),
     status: AttendanceStatus.parse(_str(json['status'])),
     markedAt: _date(json['marked_at']),
-    rssi: json['rssi'] == null ? null : _int(json['rssi']),
     method: _str(json['method']),
+    presenceState: DevicePresenceState.parse(_str(json['presence_state'])),
+    positioningMethod: _str(json['positioning_method']),
+    confidenceScore: _double(json['confidence_score']),
+    teacherDecision: _str(json['teacher_decision'], 'pending'),
+    isDeviceBound: _bool(json['is_device_bound']),
   );
 }
 
@@ -480,6 +1019,10 @@ class LiveRoster {
     required this.presentCount,
     required this.lateCount,
     required this.absentCount,
+    this.detectedCount = 0,
+    this.uncertainCount = 0,
+    this.undetectedCount = 0,
+    this.offlineCount = 0,
   });
 
   final ClassSession session;
@@ -487,6 +1030,10 @@ class LiveRoster {
   final int presentCount;
   final int lateCount;
   final int absentCount;
+  final int detectedCount;
+  final int uncertainCount;
+  final int undetectedCount;
+  final int offlineCount;
 
   int get markedCount => presentCount + lateCount;
 
@@ -501,6 +1048,10 @@ class LiveRoster {
       presentCount: _int(json['present_count']),
       lateCount: _int(json['late_count']),
       absentCount: _int(json['absent_count']),
+      detectedCount: _int(json['detected_count']),
+      uncertainCount: _int(json['uncertain_count']),
+      undetectedCount: _int(json['undetected_count']),
+      offlineCount: _int(json['offline_count']),
     );
   }
 }
@@ -597,55 +1148,31 @@ class AttendanceSheet {
 }
 
 class OpenSession {
-  const OpenSession({required this.session, required this.course});
+  const OpenSession({required this.session, required this.course, this.room});
 
   final ClassSession session;
   final Course course;
+  final Room? room;
 
   factory OpenSession.fromJson(Map<String, dynamic> json) => OpenSession(
     session: ClassSession.fromJson(_map(json['session'])),
     course: Course.fromJson(_map(json['course'])),
+    room: json['room'] == null ? null : Room.fromJson(_map(json['room'])),
   );
-}
-
-class TokenBatch {
-  const TokenBatch({
-    required this.sessionId,
-    required this.shortId,
-    required this.generatedAt,
-    required this.ttlSeconds,
-    required this.tokens,
-  });
-
-  final String sessionId;
-  final int shortId;
-  final DateTime generatedAt;
-  final int ttlSeconds;
-  final Map<int, String> tokens;
-
-  factory TokenBatch.fromJson(Map<String, dynamic> json) {
-    final rawTokens = _map(json['tokens']);
-    final tokens = <int, String>{};
-    rawTokens.forEach((key, value) {
-      final step = int.tryParse(key);
-      if (step != null) tokens[step] = value.toString();
-    });
-    return TokenBatch(
-      sessionId: _str(json['session_id']),
-      shortId: _int(json['short_id']),
-      generatedAt: _date(json['generated_at']) ?? DateTime.now(),
-      ttlSeconds: _int(json['ttl_seconds'], 30),
-      tokens: tokens,
-    );
-  }
 }
 
 class PendingProof {
   const PendingProof({
     required this.id,
     required this.sessionId,
-    required this.token,
-    required this.rssi,
+    required this.roomId,
+    required this.presenceState,
+    required this.positioningMethod,
+    required this.confidenceScore,
+    this.computedXM,
+    this.computedYM,
+    this.distanceFromRoomM,
+    this.signalSummary = const {},
     required this.deviceSignature,
     required this.createdAt,
     this.attempts = 0,
@@ -654,8 +1181,14 @@ class PendingProof {
 
   final String id;
   final String sessionId;
-  final String token;
-  final int rssi;
+  final String roomId;
+  final DevicePresenceState presenceState;
+  final String positioningMethod;
+  final double confidenceScore;
+  final double? computedXM;
+  final double? computedYM;
+  final double? distanceFromRoomM;
+  final Map<String, dynamic> signalSummary;
   final String deviceSignature;
   final DateTime createdAt;
   final int attempts;
@@ -664,8 +1197,14 @@ class PendingProof {
   PendingProof copyWith({int? attempts, String? lastError}) => PendingProof(
     id: id,
     sessionId: sessionId,
-    token: token,
-    rssi: rssi,
+    roomId: roomId,
+    presenceState: presenceState,
+    positioningMethod: positioningMethod,
+    confidenceScore: confidenceScore,
+    computedXM: computedXM,
+    computedYM: computedYM,
+    distanceFromRoomM: distanceFromRoomM,
+    signalSummary: signalSummary,
     deviceSignature: deviceSignature,
     createdAt: createdAt,
     attempts: attempts ?? this.attempts,
@@ -675,8 +1214,14 @@ class PendingProof {
   Map<String, dynamic> toJson() => {
     'id': id,
     'session_id': sessionId,
-    'token': token,
-    'rssi': rssi,
+    'room_id': roomId,
+    'presence_state': presenceState.value,
+    'positioning_method': positioningMethod,
+    'confidence_score': confidenceScore,
+    if (computedXM != null) 'computed_x_m': computedXM,
+    if (computedYM != null) 'computed_y_m': computedYM,
+    if (distanceFromRoomM != null) 'distance_from_room_m': distanceFromRoomM,
+    'signal_summary': signalSummary,
     'device_signature': deviceSignature,
     'created_at': createdAt.toIso8601String(),
     'attempts': attempts,
@@ -686,8 +1231,20 @@ class PendingProof {
   factory PendingProof.fromJson(Map<String, dynamic> json) => PendingProof(
     id: _str(json['id']),
     sessionId: _str(json['session_id']),
-    token: _str(json['token']),
-    rssi: _int(json['rssi']),
+    roomId: _str(json['room_id']),
+    presenceState: DevicePresenceState.parse(_str(json['presence_state'])),
+    positioningMethod: _str(json['positioning_method'], 'uncalibrated'),
+    confidenceScore: _double(json['confidence_score']),
+    computedXM: json['computed_x_m'] == null
+        ? null
+        : _double(json['computed_x_m']),
+    computedYM: json['computed_y_m'] == null
+        ? null
+        : _double(json['computed_y_m']),
+    distanceFromRoomM: json['distance_from_room_m'] == null
+        ? null
+        : _double(json['distance_from_room_m']),
+    signalSummary: _map(json['signal_summary']),
     deviceSignature: _str(json['device_signature']),
     createdAt: _date(json['created_at']) ?? DateTime.now(),
     attempts: _int(json['attempts']),
@@ -736,19 +1293,28 @@ class PresentResult {
   const PresentResult({
     required this.status,
     required this.message,
+    this.presenceState = DevicePresenceState.uncertain,
+    this.confidenceScore = 0,
+    this.positioningMethod = 'uncalibrated',
     this.duplicate = false,
     this.queued = false,
   });
 
   final AttendanceStatus status;
   final String message;
+  final DevicePresenceState presenceState;
+  final double confidenceScore;
+  final String positioningMethod;
   final bool duplicate;
   final bool queued;
 
   factory PresentResult.fromJson(Map<String, dynamic> json) => PresentResult(
     status:
-        AttendanceStatus.parse(_str(json['status'])) ?? AttendanceStatus.absent,
+        AttendanceStatus.parse(_str(json['status'])) ?? AttendanceStatus.partial,
     message: _str(json['message']),
+    presenceState: DevicePresenceState.parse(_str(json['presence_state'])),
+    confidenceScore: _double(json['confidence_score']),
+    positioningMethod: _str(json['positioning_method'], 'uncalibrated'),
     duplicate: json['duplicate'] == true,
     queued: json['queued'] == true,
   );
@@ -879,28 +1445,40 @@ class DeviceRequest {
   }
 }
 
-class AppSettingsData {
-  const AppSettingsData({
-    required this.attendanceThreshold,
-    required this.lateAfterMinutes,
-    required this.tokenTtlSeconds,
-    required this.offlineGraceSeconds,
-    required this.rssiThreshold,
+class IndoorLocationConfig {
+  const IndoorLocationConfig({
+    this.attendanceThreshold = 75,
+    this.lateAfterMinutes = 10,
+    this.offlineGraceSeconds = 300,
+    this.preferredMode = 'auto',
+    this.minConfidenceScore = 0.65,
+    this.rssiMatchToleranceDb = 12,
+    this.requireBuildingGeofence = true,
+    this.allowUncertainForReview = true,
   });
 
   final int attendanceThreshold;
   final int lateAfterMinutes;
-  final int tokenTtlSeconds;
   final int offlineGraceSeconds;
-  final int rssiThreshold;
+  final String preferredMode;
+  final double minConfidenceScore;
+  final int rssiMatchToleranceDb;
+  final bool requireBuildingGeofence;
+  final bool allowUncertainForReview;
 
-  factory AppSettingsData.fromJson(Map<String, dynamic> json) =>
-      AppSettingsData(
+  factory IndoorLocationConfig.fromJson(Map<String, dynamic> json) =>
+      IndoorLocationConfig(
         attendanceThreshold: _int(json['attendance_threshold'], 75),
         lateAfterMinutes: _int(json['late_after_minutes'], 10),
-        tokenTtlSeconds: _int(json['token_ttl_seconds'], 30),
         offlineGraceSeconds: _int(json['offline_grace_seconds'], 300),
-        rssiThreshold: _int(json['rssi_threshold'], -70),
+        preferredMode: _str(json['preferred_mode'], 'auto'),
+        minConfidenceScore: _double(json['min_confidence_score'], 0.65),
+        rssiMatchToleranceDb: _int(json['rssi_match_tolerance_db'], 12),
+        requireBuildingGeofence: _bool(json['require_building_geofence'], true),
+        allowUncertainForReview: _bool(
+          json['allow_uncertain_for_review'],
+          true,
+        ),
       );
 }
 
@@ -985,6 +1563,7 @@ extension CourseCopy on Course {
     termId: termId,
     section: section,
     room: room,
+    roomId: roomId,
     schedule: schedule,
     studentCount: count,
     teacherName: teacherName,
@@ -995,7 +1574,11 @@ extension CourseCopy on Course {
 }
 
 extension SessionCopy on ClassSession {
-  ClassSession withStatus(String value, {DateTime? closedAt}) => ClassSession(
+  ClassSession withStatus(
+    String value, {
+    DateTime? closedAt,
+    DateTime? finalizedAt,
+  }) => ClassSession(
     id: id,
     courseId: courseId,
     teacherId: teacherId,
@@ -1003,12 +1586,13 @@ extension SessionCopy on ClassSession {
     startsAt: startsAt,
     endsAt: endsAt,
     closedAt: closedAt ?? this.closedAt,
+    finalizedAt: finalizedAt ?? this.finalizedAt,
     status: value,
+    roomId: roomId,
+    roomCode: roomCode,
     courseCode: courseCode,
     courseTitle: courseTitle,
-    ttlSeconds: ttlSeconds,
     lateAfterMinutes: lateAfterMinutes,
-    rssiThreshold: rssiThreshold,
     presentCount: presentCount,
     lateCount: lateCount,
     absentCount: absentCount,

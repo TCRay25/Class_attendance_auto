@@ -8,7 +8,6 @@ import '../../models/domain.dart';
 import '../../services/app_state.dart';
 import '../auth/login_screen.dart';
 import '../common/profile_screen.dart';
-import '../common/settings_screen.dart';
 
 class LanguageToggleChip extends StatelessWidget {
   const LanguageToggleChip({super.key});
@@ -119,11 +118,13 @@ class AppMenu extends StatelessWidget {
               app.language == AppLanguage.en ? AppLanguage.bn : AppLanguage.en,
             );
             break;
-          case 'settings':
+          case 'profile':
             if (!context.mounted) return;
-            Navigator.of(
-              context,
-            ).push(MaterialPageRoute(builder: (_) => const SettingsScreen()));
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => const Scaffold(body: ProfileBody(showAppBar: true)),
+              ),
+            );
             break;
           case 'logout':
             await app.logout();
@@ -137,18 +138,18 @@ class AppMenu extends StatelessWidget {
       },
       itemBuilder: (context) => [
         PopupMenuItem(
-          value: 'language',
+          value: 'profile',
           child: ListTile(
-            leading: const Icon(Icons.translate_rounded),
-            title: Text(app.language == AppLanguage.en ? 'বাংলা' : 'English'),
+            leading: const Icon(Icons.person_outline_rounded),
+            title: Text(L10n.t('profile', app.language)),
             contentPadding: EdgeInsets.zero,
           ),
         ),
         PopupMenuItem(
-          value: 'settings',
+          value: 'language',
           child: ListTile(
-            leading: const Icon(Icons.settings_rounded),
-            title: Text(L10n.t('settings', app.language)),
+            leading: const Icon(Icons.translate_rounded),
+            title: Text(app.language == AppLanguage.en ? 'বাংলা' : 'English'),
             contentPadding: EdgeInsets.zero,
           ),
         ),
@@ -247,6 +248,37 @@ class StatusPill extends StatelessWidget {
           color: color,
           fontWeight: FontWeight.w700,
           fontSize: 12,
+        ),
+      ),
+    );
+  }
+}
+
+class PresencePill extends StatelessWidget {
+  const PresencePill({super.key, required this.state});
+
+  final DevicePresenceState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = switch (state) {
+      DevicePresenceState.detected => AppColors.present,
+      DevicePresenceState.uncertain => AppColors.late,
+      DevicePresenceState.undetected => AppColors.absent,
+      DevicePresenceState.offline => AppColors.muted,
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        L10n.presence(state),
+        style: TextStyle(
+          color: color,
+          fontWeight: FontWeight.w700,
+          fontSize: 11,
         ),
       ),
     );

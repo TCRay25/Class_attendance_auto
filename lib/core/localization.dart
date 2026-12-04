@@ -34,14 +34,27 @@ class L10n {
     }
   }
 
+  static String presence(DevicePresenceState state) {
+    switch (state) {
+      case DevicePresenceState.detected:
+        return t('detected_in_room');
+      case DevicePresenceState.uncertain:
+        return t('uncertain_location');
+      case DevicePresenceState.undetected:
+        return t('undetected_outside');
+      case DevicePresenceState.offline:
+        return t('offline_device');
+    }
+  }
+
   static const Map<String, Map<AppLanguage, String>> _values = {
     'app_title': {
       AppLanguage.en: 'GSTU Smart Attendance',
       AppLanguage.bn: 'জিএসটিইউ স্মার্ট উপস্থিতি',
     },
     'tagline': {
-      AppLanguage.en: 'BLE proximity attendance',
-      AppLanguage.bn: 'বিএলই প্রক্সিমিটি উপস্থিতি',
+      AppLanguage.en: 'Room-based indoor location attendance',
+      AppLanguage.bn: 'রুম-ভিত্তিক ইনডোর লোকেশন উপস্থিতি',
     },
     'login': {AppLanguage.en: 'Sign in', AppLanguage.bn: 'সাইন ইন'},
     'logout': {AppLanguage.en: 'Sign out', AppLanguage.bn: 'সাইন আউট'},
@@ -59,6 +72,11 @@ class L10n {
       AppLanguage.bn: 'পাসওয়ার্ড নিশ্চিত করুন',
     },
     'full_name': {AppLanguage.en: 'Full name', AppLanguage.bn: 'সম্পূর্ণ নাম'},
+    'full_name_bn': {
+      AppLanguage.en: 'Name (Bangla)',
+      AppLanguage.bn: 'নাম (বাংলা)',
+    },
+    'phone': {AppLanguage.en: 'Phone', AppLanguage.bn: 'ফোন নম্বর'},
     'student_id': {
       AppLanguage.en: 'Student ID',
       AppLanguage.bn: 'শিক্ষার্থী আইডি',
@@ -86,32 +104,8 @@ class L10n {
     },
     'check_in': {AppLanguage.en: 'Check in', AppLanguage.bn: 'উপস্থিতি দিন'},
     'check_in_now': {
-      AppLanguage.en: 'Check in now',
-      AppLanguage.bn: 'এখন উপস্থিতি দিন',
-    },
-    'scanning': {
-      AppLanguage.en: 'Scanning for the teacher’s signal…',
-      AppLanguage.bn: 'শিক্ষকের সিগন্যাল খোঁজা হচ্ছে…',
-    },
-    'signal_found': {
-      AppLanguage.en: 'Signal found',
-      AppLanguage.bn: 'সিগন্যাল পাওয়া গেছে',
-    },
-    'signal_weak': {
-      AppLanguage.en: 'Move closer to the teacher',
-      AppLanguage.bn: 'শিক্ষকের কাছে যান',
-    },
-    'bluetooth_off': {
-      AppLanguage.en: 'Bluetooth is off',
-      AppLanguage.bn: 'ব্লুটুথ বন্ধ আছে',
-    },
-    'bluetooth_required': {
-      AppLanguage.en: 'Bluetooth permission is required',
-      AppLanguage.bn: 'ব্লুটুথ অনুমতি প্রয়োজন',
-    },
-    'android_12_required': {
-      AppLanguage.en: 'BLE check-in requires Android 12 or newer',
-      AppLanguage.bn: 'বিএলই উপস্থিতির জন্য অ্যান্ড্রয়েড ১২ বা নতুন প্রয়োজন',
+      AppLanguage.en: 'Detect Room Location',
+      AppLanguage.bn: 'রুমের অবস্থান যাচাই করুন',
     },
     'present': {AppLanguage.en: 'Present', AppLanguage.bn: 'উপস্থিত'},
     'late': {AppLanguage.en: 'Late', AppLanguage.bn: 'দেরি'},
@@ -136,17 +130,13 @@ class L10n {
       AppLanguage.en: 'Close session',
       AppLanguage.bn: 'সেশন বন্ধ করুন',
     },
-    'broadcasting': {
-      AppLanguage.en: 'BLE signal is live',
-      AppLanguage.bn: 'বিএলই সিগন্যাল চালু',
-    },
-    'not_broadcasting': {
-      AppLanguage.en: 'BLE signal is not running',
-      AppLanguage.bn: 'বিএলই সিগন্যাল চলছে না',
+    'finalize_attendance': {
+      AppLanguage.en: 'Confirm & Finalize',
+      AppLanguage.bn: 'নিশ্চিত ও সংরক্ষণ করুন',
     },
     'live_attendance': {
-      AppLanguage.en: 'Live attendance',
-      AppLanguage.bn: 'লাইভ উপস্থিতি',
+      AppLanguage.en: 'Live room detection',
+      AppLanguage.bn: 'লাইভ রুম শনাক্তকরণ',
     },
     'roll_call': {AppLanguage.en: 'Roll call', AppLanguage.bn: 'রোল কল'},
     'manual_mark': {
@@ -160,18 +150,6 @@ class L10n {
       AppLanguage.en: 'Attendance sheet',
       AppLanguage.bn: 'উপস্থিতি শিট',
     },
-    'export_csv': {
-      AppLanguage.en: 'Export CSV',
-      AppLanguage.bn: 'সিএসভি এক্সপোর্ট',
-    },
-    'export_excel': {
-      AppLanguage.en: 'Export Excel',
-      AppLanguage.bn: 'এক্সেল এক্সপোর্ট',
-    },
-    'export_pdf': {
-      AppLanguage.en: 'Export PDF',
-      AppLanguage.bn: 'পিডিএফ এক্সপোর্ট',
-    },
     'threshold': {AppLanguage.en: 'Threshold', AppLanguage.bn: 'থ্রেশহোল্ড'},
     'at_risk': {AppLanguage.en: 'At risk', AppLanguage.bn: 'ঝুঁকিতে'},
     'offline_queue': {
@@ -179,10 +157,6 @@ class L10n {
       AppLanguage.bn: 'অফলাইন সারি',
     },
     'sync_now': {AppLanguage.en: 'Sync now', AppLanguage.bn: 'এখনই সিঙ্ক করুন'},
-    'queued': {
-      AppLanguage.en: 'Saved offline. It will sync automatically.',
-      AppLanguage.bn: 'অফলাইনে সংরক্ষিত। স্বয়ংক্রিয়ভাবে সিঙ্ক হবে।',
-    },
     'device': {AppLanguage.en: 'Device', AppLanguage.bn: 'ডিভাইস'},
     'bind_device': {
       AppLanguage.en: 'Bind this device',
@@ -196,7 +170,10 @@ class L10n {
       AppLanguage.en: 'Device approval pending',
       AppLanguage.bn: 'ডিভাইস অনুমোদন অপেক্ষমাণ',
     },
-    'settings': {AppLanguage.en: 'Settings', AppLanguage.bn: 'সেটিংস'},
+    'edit_profile': {
+      AppLanguage.en: 'Edit profile',
+      AppLanguage.bn: 'প্রোফাইল সম্পাদনা',
+    },
     'language': {AppLanguage.en: 'Language', AppLanguage.bn: 'ভাষা'},
     'pending_approvals': {
       AppLanguage.en: 'Pending approvals',
@@ -204,10 +181,6 @@ class L10n {
     },
     'approve': {AppLanguage.en: 'Approve', AppLanguage.bn: 'অনুমোদন'},
     'reject': {AppLanguage.en: 'Reject', AppLanguage.bn: 'প্রত্যাখ্যান'},
-    'valid_ids': {
-      AppLanguage.en: 'Valid student IDs',
-      AppLanguage.bn: 'বৈধ শিক্ষার্থী আইডি',
-    },
     'import_csv': {
       AppLanguage.en: 'Import CSV',
       AppLanguage.bn: 'সিএসভি ইমপোর্ট',
@@ -235,20 +208,48 @@ class L10n {
       AppLanguage.bn: 'ডিভাইস অনুরোধ',
     },
     'audit_logs': {AppLanguage.en: 'Audit logs', AppLanguage.bn: 'নিরীক্ষা লগ'},
+    'room_management': {
+      AppLanguage.en: 'Buildings & rooms',
+      AppLanguage.bn: 'ভবন ও রুম ব্যবস্থাপনা',
+    },
+    'floor_plan_editor': {
+      AppLanguage.en: 'Floor-plan editor',
+      AppLanguage.bn: 'ফ্লোর-প্ল্যান এডিটর',
+    },
+    'indoor_config': {
+      AppLanguage.en: 'Indoor location rules',
+      AppLanguage.bn: 'ইনডোর লোকেশন কনফিগ',
+    },
+    'user_management': {
+      AppLanguage.en: 'Users & roles',
+      AppLanguage.bn: 'ব্যবহারকারী ব্যবস্থাপনা',
+    },
+    'detected_in_room': {
+      AppLanguage.en: 'Detected',
+      AppLanguage.bn: 'শনাক্ত',
+    },
+    'uncertain_location': {
+      AppLanguage.en: 'Uncertain',
+      AppLanguage.bn: 'অনিশ্চিত',
+    },
+    'undetected_outside': {
+      AppLanguage.en: 'Outside room',
+      AppLanguage.bn: 'বাইরে',
+    },
+    'offline_device': {
+      AppLanguage.en: 'Offline',
+      AppLanguage.bn: 'অফলাইন',
+    },
+    'detecting_location': {
+      AppLanguage.en: 'Indoor location detection active…',
+      AppLanguage.bn: 'ইনডোর লোকেশন শনাক্তকরণ চলছে…',
+    },
     'no_data': {
       AppLanguage.en: 'Nothing here yet',
       AppLanguage.bn: 'এখনো কিছু নেই',
     },
     'retry': {AppLanguage.en: 'Retry', AppLanguage.bn: 'আবার চেষ্টা করুন'},
-    'error': {
-      AppLanguage.en: 'Something went wrong',
-      AppLanguage.bn: 'কিছু সমস্যা হয়েছে',
-    },
     'demo_mode': {AppLanguage.en: 'Demo mode', AppLanguage.bn: 'ডেমো মোড'},
-    'demo_hint': {
-      AppLanguage.en: 'Demo accounts: admin@gstu.edu.bd / admin123',
-      AppLanguage.bn: 'ডেমো অ্যাকাউন্ট: admin@gstu.edu.bd / admin123',
-    },
     'create_course': {
       AppLanguage.en: 'Create course',
       AppLanguage.bn: 'কোর্স তৈরি করুন',
@@ -271,26 +272,6 @@ class L10n {
     'quick_start_attendance': {
       AppLanguage.en: 'Start Class Attendance',
       AppLanguage.bn: 'ক্লাস উপস্থিতি চালু করুন',
-    },
-    'start_ble_signal': {
-      AppLanguage.en: 'Start BLE Signal',
-      AppLanguage.bn: 'বিএলই সিগন্যাল চালু করুন',
-    },
-    'restart_ble_signal': {
-      AppLanguage.en: 'Restart BLE Signal',
-      AppLanguage.bn: 'বিএলই সিগন্যাল পুনরায় চালু করুন',
-    },
-    'mark_present': {
-      AppLanguage.en: 'Mark Present',
-      AppLanguage.bn: 'উপস্থিতি নিশ্চিত করুন',
-    },
-    'outside_classroom': {
-      AppLanguage.en: 'Outside classroom or weak signal',
-      AppLanguage.bn: 'ক্লাসরুমের বাইরে বা সিগন্যাল দুর্বল',
-    },
-    'ready_to_mark': {
-      AppLanguage.en: 'Inside classroom — tap Present',
-      AppLanguage.bn: 'ক্লাসরুমের ভেতরে — উপস্থিতি দিন',
     },
     'account_status': {
       AppLanguage.en: 'Account status',

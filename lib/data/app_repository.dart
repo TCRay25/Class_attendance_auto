@@ -26,6 +26,13 @@ abstract class AppRepository {
     required String password,
   });
 
+  Future<AppUser> updateProfile({
+    required String fullName,
+    String fullNameBn = '',
+    String phone = '',
+    String email = '',
+  });
+
   Future<DeviceStatus> bindDevice(
     DeviceProfile profile, {
     String? integrityToken,
@@ -41,10 +48,10 @@ abstract class AppRepository {
     required String section,
     required String room,
     required String schedule,
+    String? roomId,
   });
   Future<List<ClassSession>> courseSessions(String courseId);
-  Future<ClassSession> startSession(String courseId);
-  Future<TokenBatch> fetchTokenBatch(String sessionId, {int count = 120});
+  Future<ClassSession> startSession(String courseId, {String? roomId});
   Future<LiveRoster> liveRoster(String sessionId);
   Future<void> manualMark({
     required String sessionId,
@@ -57,20 +64,109 @@ abstract class AppRepository {
     required AttendanceStatus defaultStatus,
     Map<String, AttendanceStatus> exceptions = const {},
   });
+  Future<ClassSession> finalizeSession({
+    required String sessionId,
+    List<String>? confirmedStudentIds,
+    List<String> lateStudentIds = const [],
+  });
   Future<ClassSession> closeSession(String sessionId);
   Future<AttendanceSheet> attendanceSheet(String courseId);
 
   Future<OpenSession?> openSession(String courseId);
-  Future<PresentResult> markPresent({
+  Future<PresentResult> submitRoomPresenceProbe({
     required String sessionId,
-    required String token,
-    required int rssi,
+    required String roomId,
+    required DevicePresenceState presenceState,
+    required String positioningMethod,
+    required double confidenceScore,
+    double? computedXM,
+    double? computedYM,
+    double? distanceFromRoomM,
+    Map<String, dynamic> signalSummary = const {},
     required String deviceSignature,
     required String clientRequestId,
   });
   Future<CourseAttendanceSummary> studentCourseSummary(String courseId);
 
-  Future<AppSettingsData> settings();
+  // Room, building, floor & indoor positioning management (Admin)
+  Future<IndoorLocationConfig> indoorConfig();
+  Future<IndoorLocationConfig> updateIndoorConfig(IndoorLocationConfig config);
+
+  Future<List<Building>> buildings();
+  Future<Building> saveBuilding({
+    String? id,
+    required String name,
+    required String code,
+    required double latitude,
+    required double longitude,
+    double geofenceRadiusM = 120,
+  });
+  Future<void> deleteBuilding(String id);
+
+  Future<List<Floor>> floors(String buildingId);
+  Future<Floor> saveFloor({
+    String? id,
+    required String buildingId,
+    required int floorNumber,
+    required String name,
+    double widthM = 40,
+    double lengthM = 30,
+    double elevationM = 0,
+  });
+  Future<void> deleteFloor(String id);
+
+  Future<List<Room>> rooms({String? buildingId, String? floorId});
+  Future<Room> saveRoom({
+    String? id,
+    required String buildingId,
+    required String floorId,
+    required String code,
+    required String name,
+    double centerLat = 0,
+    double centerLon = 0,
+    double widthM = 8,
+    double lengthM = 10,
+    double heightM = 3.2,
+    double originXM = 2,
+    double originYM = 2,
+    double rotationDeg = 0,
+    RoomBoundaryType boundaryType = RoomBoundaryType.rectangle,
+    List<RoomPoint> boundaryPoints = const [],
+    String positioningMode = 'auto',
+    double minConfidenceScore = 0.65,
+    int lateAfterMinutes = 10,
+    int attendanceThreshold = 75,
+  });
+  Future<void> deleteRoom(String id);
+
+  Future<List<RoomAccessPoint>> roomAccessPoints(String floorId);
+  Future<RoomAccessPoint> saveRoomAccessPoint({
+    required String buildingId,
+    required String floorId,
+    String? roomId,
+    required String bssid,
+    String ssid = '',
+    double posXM = 0,
+    double posYM = 0,
+    bool supportsRtt = false,
+  });
+
+  Future<List<RoomWifiFingerprint>> roomFingerprints(String roomId);
+  Future<RoomWifiFingerprint> recordRoomFingerprint({
+    required String roomId,
+    required List<WifiSignalSample> samples,
+    String deviceModel = '',
+  });
+
+  Future<List<RoomAssignment>> roomAssignments(String roomId);
+  Future<void> assignRoomUsers({
+    required String roomId,
+    required List<String> teacherIds,
+    required List<String> studentIds,
+  });
+
+  // Admin user & security operations
+  Future<List<AppUser>> allUsers();
   Future<List<AppUser>> pendingUsers();
   Future<void> approveUser(String userId);
   Future<void> rejectUser(String userId);
