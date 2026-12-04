@@ -6,6 +6,7 @@ import 'package:gstu_attendence/models/domain.dart';
 import 'package:gstu_attendence/screens/admin/admin_home_screen.dart';
 import 'package:gstu_attendence/screens/student/student_home_screen.dart';
 import 'package:gstu_attendence/screens/teacher/teacher_home_screen.dart';
+import 'package:gstu_attendence/screens/teacher/teacher_session_screen.dart';
 import 'package:gstu_attendence/services/app_state.dart';
 import 'package:gstu_attendence/services/device_identity_service.dart';
 import 'package:gstu_attendence/services/indoor_positioning_service.dart';
@@ -63,45 +64,46 @@ void main() {
     tester,
   ) async {
     final state = await tester.runAsync(
-      () => _createState('admin@gstu.edu.bd', 'admin123'),
+      () => _createState('admin@smartattend.edu', 'admin123'),
     );
     await tester.pumpWidget(_wrap(state!, const AdminHomeScreen()));
     await tester.pumpAndSettle();
 
     expect(find.text('Settings'), findsNothing);
-    expect(find.text('Buildings & rooms'), findsWidgets);
+    expect(find.textContaining('GSTU'), findsNothing);
+    expect(find.text('Campus & Rooms'), findsWidgets);
 
     await tester.tap(find.text('Manage').last);
     await tester.pumpAndSettle();
-    expect(find.text('Indoor location rules'), findsOneWidget);
-    expect(find.text('Users & roles'), findsOneWidget);
+    expect(find.text('Indoor & Attendance Rules'), findsOneWidget);
+    expect(find.text('Users & Roles'), findsOneWidget);
 
     await tester.tap(find.text('Profile').last);
     await tester.pumpAndSettle();
 
     expect(find.text('Settings'), findsNothing);
-    expect(find.text('Edit profile'), findsWidgets);
+    expect(find.text('Edit Profile'), findsWidgets);
     expect(find.text('System Administrator'), findsWidgets);
   });
 
-  testWidgets('Teacher panel has room-based attendance and Edit Profile', (
+  testWidgets('Teacher panel has Take Attendance, Room blueprint, and Edit Profile', (
     tester,
   ) async {
     final state = await tester.runAsync(
-      () => _createState('teacher@gstu.edu.bd', 'teacher123'),
+      () => _createState('teacher@smartattend.edu', 'teacher123'),
     );
     await tester.pumpWidget(_wrap(state!, const TeacherHomeScreen()));
     await tester.pumpAndSettle();
 
     expect(find.text('Settings'), findsNothing);
-    expect(find.text('Start Class Attendance'), findsOneWidget);
-    expect(find.text('Start attendance'), findsWidgets);
+    expect(find.textContaining('GSTU'), findsNothing);
+    expect(find.text('Take Attendance'), findsWidgets);
 
     await tester.tap(find.text('Profile').last);
     await tester.pumpAndSettle();
 
     expect(find.text('Settings'), findsNothing);
-    expect(find.text('Edit profile'), findsWidgets);
+    expect(find.text('Edit Profile'), findsWidgets);
     expect(find.text('Dr. Mahmudur Rahman'), findsWidgets);
     expect(find.text('T-1001'), findsOneWidget);
   });
@@ -116,6 +118,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Settings'), findsNothing);
+    expect(find.textContaining('GSTU'), findsNothing);
     expect(find.text('My courses'), findsWidgets);
     expect(find.text('Check in'), findsWidgets);
 
@@ -123,12 +126,43 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Settings'), findsNothing);
-    expect(find.text('Edit profile'), findsWidgets);
+    expect(find.text('Edit Profile'), findsWidgets);
     expect(find.text('Ayesha Siddika'), findsWidgets);
     expect(find.text('2021001'), findsOneWidget);
 
-    await tester.tap(find.text('Edit profile').first);
+    await tester.tap(find.text('Edit Profile').first);
     await tester.pumpAndSettle();
     expect(find.text('Save'), findsOneWidget);
+  });
+
+  testWidgets('Teacher room session displays room blueprint and Inside vs Outside separation', (
+    tester,
+  ) async {
+    final state = await tester.runAsync(
+      () => _createState('teacher@smartattend.edu', 'teacher123'),
+    );
+    final courses = await state!.repository.myCourses();
+    final rooms = await state.repository.rooms();
+    final course = courses.first;
+    final room = rooms.first;
+
+    await tester.pumpWidget(
+      _wrap(
+        state,
+        TeacherSessionScreen(course: course, initialRoom: room),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.textContaining('Room 301'), findsWidgets);
+    expect(find.text('Inside Room'), findsOneWidget);
+    expect(find.text('Outside / Unknown'), findsWidgets);
+    expect(find.text('Start Attendance'), findsOneWidget);
+    expect(find.text('Late'), findsNothing);
+    expect(find.textContaining('GSTU'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
   });
 }

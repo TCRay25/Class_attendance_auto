@@ -5,6 +5,7 @@ import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../services/app_state.dart';
 import '../common/app_logo.dart';
+import '../common/widgets.dart';
 import '../home_router.dart';
 import 'register_screen.dart';
 
@@ -59,195 +60,225 @@ class _LoginScreenState extends State<LoginScreen> {
     final app = context.watch<AppState>();
     final language = app.language;
     return Scaffold(
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(22, 18, 22, 28),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 52,
-                    height: 52,
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(16),
+      body: Column(
+        children: [
+          Container(
+            width: double.infinity,
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  AppColors.adminNavyDark,
+                  AppColors.primaryDark,
+                  AppColors.primary,
+                ],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.vertical(bottom: Radius.circular(32)),
+            ),
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(22, 12, 22, 28),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 48,
+                          height: 48,
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: const Hero(
+                            tag: 'app-logo',
+                            child: AppLogo(size: 32),
+                          ),
+                        ),
+                        const Spacer(),
+                        const LanguageToggleChip(),
+                      ],
                     ),
-                    child: const Padding(
-                      padding: EdgeInsets.all(9),
-                      child: Hero(
-                        tag: 'app-logo',
-                        child: AppLogo(size: 34),
+                    const SizedBox(height: 22),
+                    Text(
+                      L10n.t('app_title', language),
+                      style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -0.6,
+                        color: Colors.white,
                       ),
                     ),
-                  ),
-                  const Spacer(),
-                  IconButton(
-                    tooltip: L10n.t('language', language),
-                    onPressed: () => app.setLanguage(
-                      language == AppLanguage.en
-                          ? AppLanguage.bn
-                          : AppLanguage.en,
+                    const SizedBox(height: 6),
+                    Text(
+                      L10n.t('tagline', language),
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.8),
+                        fontSize: 13,
+                      ),
                     ),
-                    icon: const Icon(Icons.translate_rounded),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 28),
-              Text(
-                L10n.t('app_title', language),
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.primaryDark,
+                  ],
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                L10n.t('tagline', language),
-                style: const TextStyle(color: Colors.black54),
-              ),
-              const SizedBox(height: 28),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Form(
-                    key: _formKey,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          L10n.t('login', language),
-                          style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(fontWeight: FontWeight.w800),
-                        ),
-                        const SizedBox(height: 18),
-                        TextFormField(
-                          controller: _identifier,
-                          textInputAction: TextInputAction.next,
-                          decoration: InputDecoration(
-                            labelText: L10n.t('identifier', language),
-                            prefixIcon: const Icon(Icons.badge_outlined),
-                          ),
-                          validator: (value) =>
-                              value == null || value.trim().isEmpty
-                              ? 'Enter your ID or email'
-                              : null,
-                        ),
-                        const SizedBox(height: 14),
-                        TextFormField(
-                          controller: _password,
-                          obscureText: _obscure,
-                          onFieldSubmitted: (_) => _submit(),
-                          decoration: InputDecoration(
-                            labelText: L10n.t('password', language),
-                            prefixIcon: const Icon(Icons.lock_outline_rounded),
-                            suffixIcon: IconButton(
-                              onPressed: () =>
-                                  setState(() => _obscure = !_obscure),
-                              icon: Icon(
-                                _obscure
-                                    ? Icons.visibility_outlined
-                                    : Icons.visibility_off_outlined,
-                              ),
-                            ),
-                          ),
-                          validator: (value) => value == null || value.isEmpty
-                              ? 'Enter your password'
-                              : null,
-                        ),
-                        if (_error != null) ...[
-                          const SizedBox(height: 14),
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: Colors.red.withValues(alpha: 0.07),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Text(
-                              _error!,
-                              style: const TextStyle(color: Colors.red),
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 20),
-                        FilledButton(
-                          onPressed: app.busy ? null : _submit,
-                          child: app.busy
-                              ? const SizedBox(
-                                  width: 22,
-                                  height: 22,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.5,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : Text(L10n.t('login', language)),
-                        ),
-                        const SizedBox(height: 10),
-                        OutlinedButton(
-                          onPressed: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => const RegisterScreen(),
-                              ),
-                            );
-                          },
-                          child: Text(L10n.t('register', language)),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              if (app.isDemo) ...[
-                const SizedBox(height: 18),
-                Card(
-                  color: AppColors.accent.withValues(alpha: 0.09),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          L10n.t('demo_mode', language),
-                          style: const TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                        const SizedBox(height: 4),
-                        const Text(
-                          'Tap an account to fill the form. Demo data is local.',
-                          style: TextStyle(color: Colors.black54),
-                        ),
-                        const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            ActionChip(
-                              label: const Text('Admin'),
-                              onPressed: () =>
-                                  _fill('admin@gstu.edu.bd', 'admin123'),
-                            ),
-                            ActionChip(
-                              label: const Text('Teacher'),
-                              onPressed: () =>
-                                  _fill('teacher@gstu.edu.bd', 'teacher123'),
-                            ),
-                            ActionChip(
-                              label: const Text('Student'),
-                              onPressed: () => _fill('2021001', 'student123'),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ],
+            ),
           ),
-        ),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 460),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(22),
+                          child: Form(
+                            key: _formKey,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  L10n.t('login', language),
+                                  style: Theme.of(context).textTheme.titleLarge
+                                      ?.copyWith(
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: -0.3,
+                                      ),
+                                ),
+                                const SizedBox(height: 4),
+                                const Text(
+                                  'Student, Teacher, or Admin credentials',
+                                  style: TextStyle(
+                                    color: AppColors.muted,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                const SizedBox(height: 18),
+                                TextFormField(
+                                  controller: _identifier,
+                                  textInputAction: TextInputAction.next,
+                                  decoration: InputDecoration(
+                                    labelText: L10n.t('identifier', language),
+                                    prefixIcon: const Icon(Icons.badge_outlined),
+                                  ),
+                                  validator: (value) =>
+                                      value == null || value.trim().isEmpty
+                                      ? 'Enter your ID or email'
+                                      : null,
+                                ),
+                                const SizedBox(height: 14),
+                                TextFormField(
+                                  controller: _password,
+                                  obscureText: _obscure,
+                                  onFieldSubmitted: (_) => _submit(),
+                                  decoration: InputDecoration(
+                                    labelText: L10n.t('password', language),
+                                    prefixIcon: const Icon(
+                                      Icons.lock_outline_rounded,
+                                    ),
+                                    suffixIcon: IconButton(
+                                      onPressed: () =>
+                                          setState(() => _obscure = !_obscure),
+                                      icon: Icon(
+                                        _obscure
+                                            ? Icons.visibility_outlined
+                                            : Icons.visibility_off_outlined,
+                                      ),
+                                    ),
+                                  ),
+                                  validator: (value) =>
+                                      value == null || value.isEmpty
+                                      ? 'Enter your password'
+                                      : null,
+                                ),
+                                if (_error != null) ...[
+                                  const SizedBox(height: 14),
+                                  InfoBanner(
+                                    message: _error!,
+                                    icon: Icons.error_outline_rounded,
+                                    color: AppColors.absent,
+                                  ),
+                                ],
+                                const SizedBox(height: 20),
+                                FilledButton(
+                                  onPressed: app.busy ? null : _submit,
+                                  child: app.busy
+                                      ? const SizedBox(
+                                          width: 22,
+                                          height: 22,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2.5,
+                                            color: Colors.white,
+                                          ),
+                                        )
+                                      : Text(L10n.t('login', language)),
+                                ),
+                                const SizedBox(height: 10),
+                                OutlinedButton(
+                                  onPressed: () {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) => const RegisterScreen(),
+                                      ),
+                                    );
+                                  },
+                                  child: Text(L10n.t('register', language)),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (app.isDemo) ...[
+                        const SizedBox(height: 16),
+                        SectionCard(
+                          title: L10n.t('demo_mode', language),
+                          subtitle: 'Quick sign-in with seeded local accounts',
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              ActionChip(
+                                avatar: const Icon(
+                                  Icons.admin_panel_settings_outlined,
+                                  size: 16,
+                                ),
+                                label: const Text('Admin'),
+                                onPressed: () =>
+                                    _fill('admin@smartattend.edu', 'admin123'),
+                              ),
+                              ActionChip(
+                                avatar: const Icon(
+                                  Icons.co_present_outlined,
+                                  size: 16,
+                                ),
+                                label: const Text('Teacher'),
+                                onPressed: () =>
+                                    _fill('teacher@smartattend.edu', 'teacher123'),
+                              ),
+                              ActionChip(
+                                avatar: const Icon(
+                                  Icons.school_outlined,
+                                  size: 16,
+                                ),
+                                label: const Text('Student'),
+                                onPressed: () => _fill('2021001', 'student123'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

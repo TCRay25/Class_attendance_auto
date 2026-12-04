@@ -3,19 +3,22 @@ import 'package:flutter/material.dart';
 import '../models/domain.dart';
 
 class AppColors {
-  static const primary = Color(0xFF0F6B4F);
-  static const primaryDark = Color(0xFF073D2D);
-  static const primarySoft = Color(0xFFE7F3EE);
-  static const adminNavy = Color(0xFF1E293B);
-  static const adminNavyDark = Color(0xFF0F172A);
-  static const accent = Color(0xFFE5A93D);
-  static const surface = Color(0xFFF4F7F5);
-  static const ink = Color(0xFF0F1E19);
+  static const primary = Color(0xFF2454FF);
+  static const primaryDark = Color(0xFF152554);
+  static const primarySoft = Color(0xFFEEF2FF);
+  static const adminNavy = Color(0xFF161F36);
+  static const adminNavyDark = Color(0xFF0B1224);
+  static const accent = Color(0xFFF59E0B);
+  static const surface = Color(0xFFF4F6FB);
+  static const border = Color(0xFFE2E8F0);
+  static const ink = Color(0xFF0F172A);
   static const muted = Color(0xFF64748B);
-  static const present = Color(0xFF16855B);
-  static const late = Color(0xFFD68A1D);
-  static const absent = Color(0xFFC94A4A);
-  static const partial = Color(0xFF3C78B5);
+  static const present = Color(0xFF059669);
+  static const presentSoft = Color(0xFFECFDF5);
+  static const absent = Color(0xFFDC2626);
+  static const absentSoft = Color(0xFFFEF2F2);
+  static const unknown = Color(0xFFD97706);
+  static const unknownSoft = Color(0xFFFFFBEB);
 }
 
 class AppTheme {
@@ -45,7 +48,7 @@ class AppTheme {
           color: AppColors.ink,
           fontSize: 20,
           fontWeight: FontWeight.w800,
-          letterSpacing: -0.3,
+          letterSpacing: -0.4,
         ),
       ),
       cardTheme: CardThemeData(
@@ -53,15 +56,16 @@ class AppTheme {
         color: Colors.white,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: Colors.black.withValues(alpha: 0.06)),
+          side: const BorderSide(color: AppColors.border),
         ),
         margin: EdgeInsets.zero,
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
-        elevation: 8,
-        indicatorColor: AppColors.primary.withValues(alpha: 0.14),
+        elevation: 0,
+        height: 70,
+        indicatorColor: AppColors.primarySoft,
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return TextStyle(
@@ -83,19 +87,19 @@ class AppTheme {
         fillColor: Colors.white,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
-          vertical: 14,
+          vertical: 15,
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: Colors.black.withValues(alpha: 0.1)),
+          borderSide: const BorderSide(color: AppColors.border),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: Colors.black.withValues(alpha: 0.1)),
+          borderSide: const BorderSide(color: AppColors.border),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppColors.primary, width: 1.6),
+          borderSide: const BorderSide(color: AppColors.primary, width: 1.8),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -107,13 +111,14 @@ class AppTheme {
           textStyle: const TextStyle(
             fontWeight: FontWeight.w700,
             fontSize: 15,
+            letterSpacing: -0.1,
           ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           minimumSize: const Size.fromHeight(48),
-          side: BorderSide(color: AppColors.primary.withValues(alpha: 0.3)),
+          side: BorderSide(color: AppColors.primary.withValues(alpha: 0.28)),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
           ),
@@ -123,8 +128,8 @@ class AppTheme {
       chipTheme: ChipThemeData(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
-      dividerTheme: DividerThemeData(
-        color: Colors.black.withValues(alpha: 0.07),
+      dividerTheme: const DividerThemeData(
+        color: AppColors.border,
         thickness: 1,
       ),
     );
@@ -135,13 +140,9 @@ Color statusColor(AttendanceStatus? status) {
   switch (status) {
     case AttendanceStatus.present:
       return AppColors.present;
-    case AttendanceStatus.late:
-      return AppColors.late;
     case AttendanceStatus.absent:
       return AppColors.absent;
-    case AttendanceStatus.partial:
-      return AppColors.partial;
     case null:
-      return Colors.grey;
+      return AppColors.muted;
   }
 }

@@ -168,21 +168,22 @@ class _AttendanceSheetScreenState extends State<AttendanceSheetScreen> {
                           children: [
                             _Legend(
                               color: AppColors.present,
-                              label: L10n.t('present', language),
-                            ),
-                            _Legend(
-                              color: AppColors.late,
-                              label: L10n.t('late', language),
+                              label: '${L10n.t('present', language)} (P)',
                             ),
                             _Legend(
                               color: AppColors.absent,
-                              label: L10n.t('absent', language),
-                            ),
-                            _Legend(
-                              color: AppColors.partial,
-                              label: L10n.t('partial', language),
+                              label: '${L10n.t('absent', language)} (A)',
                             ),
                           ],
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Rule: Score = (Present ÷ Total Sessions) × 100% · Target ≥ ${sheet.threshold}%',
+                          style: const TextStyle(
+                            color: AppColors.muted,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ],
                     ],
@@ -216,10 +217,10 @@ class _AttendanceSheetScreenState extends State<AttendanceSheetScreen> {
                               ),
                             ),
                           ),
+                          const DataColumn(label: Text('Total')),
                           const DataColumn(label: Text('P')),
-                          const DataColumn(label: Text('L')),
                           const DataColumn(label: Text('A')),
-                          const DataColumn(label: Text('%')),
+                          const DataColumn(label: Text('Score %')),
                         ],
                         rows: sheet.rows.map((row) {
                           return DataRow(
@@ -247,8 +248,8 @@ class _AttendanceSheetScreenState extends State<AttendanceSheetScreen> {
                                   _StatusCell(status: row.statuses[session.id]),
                                 ),
                               ),
+                              DataCell(Text('${sheet.sessions.length}')),
                               DataCell(Text('${row.presentCount}')),
-                              DataCell(Text('${row.lateCount}')),
                               DataCell(Text('${row.absentCount}')),
                               DataCell(
                                 Text(
@@ -274,7 +275,7 @@ class _AttendanceSheetScreenState extends State<AttendanceSheetScreen> {
                         '$atRisk student(s) are below the ${sheet.threshold}% threshold. '
                         'Tap Export to share CSV, Excel or PDF.',
                     icon: Icons.info_outline_rounded,
-                    color: atRisk > 0 ? AppColors.late : AppColors.present,
+                    color: atRisk > 0 ? AppColors.unknown : AppColors.present,
                   ),
                 ],
               ],

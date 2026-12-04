@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/indoor_locator.dart';
 import '../../core/theme.dart';
 import '../../models/domain.dart';
 import '../../services/app_state.dart';
@@ -21,16 +22,19 @@ class AdminFloorPlanScreen extends StatefulWidget {
 }
 
 class _AdminFloorPlanScreenState extends State<AdminFloorPlanScreen> {
+  late Floor _floor;
   List<Room> _rooms = [];
   List<RoomAccessPoint> _aps = [];
   String? _selectedRoomId;
   bool _loading = true;
   bool _saving = false;
   String? _error;
+  String? _validationError;
 
   @override
   void initState() {
     super.initState();
+    _floor = widget.floor;
     _load();
   }
 
@@ -41,17 +45,26 @@ class _AdminFloorPlanScreenState extends State<AdminFloorPlanScreen> {
     });
     try {
       final repo = context.read<AppState>().repository;
+      final floors = await repo.floors(widget.building.id);
+      _floor = floors.firstWhere(
+        (f) => f.id == widget.floor.id,
+        orElse: () => widget.floor,
+      );
       final rooms = await repo.rooms(
         buildingId: widget.building.id,
-        floorId: widget.floor.id,
+        floorId: _floor.id,
       );
-      final aps = await repo.roomAccessPoints(widget.floor.id);
+      final aps = await repo.roomAccessPoints(_floor.id);
       if (!mounted) return;
       setState(() {
         _rooms = rooms;
         _aps = aps;
-        _selectedRoomId ??= rooms.isNotEmpty ? rooms.first.id : null;
+        if (_selectedRoomId == null ||
+            !rooms.any((r) => r.id == _selectedRoomId)) {
+          _selectedRoomId = rooms.isNotEmpty ? rooms.first.id : null;
+        }
         _loading = false;
+        _recomputeValidation();
       });
     } catch (error) {
       if (!mounted) return;
@@ -70,17 +83,41 @@ class _AdminFloorPlanScreenState extends State<AdminFloorPlanScreen> {
     return null;
   }
 
+  void _recomputeValidation() {
+    final sel = _selectedRoom;
+    if (sel == null) {
+      _validationError = null;
+      return;
+    }
+    _validationError = IndoorLocator.validateRoomPlacement(
+      floor: _floor,
+      candidate: sel,
+      existingRooms: _rooms,
+    );
+  }
+
   void _updateSelectedRoom(Room updated) {
     final idx = _rooms.indexWhere((r) => r.id == updated.id);
     if (idx < 0) return;
     setState(() {
       _rooms[idx] = updated;
+      _recomputeValidation();
     });
   }
 
   Future<void> _saveSelected() async {
     final room = _selectedRoom;
     if (room == null) return;
+    final validation = IndoorLocator.validateRoomPlacement(
+      floor: _floor,
+      candidate: room,
+      existingRooms: _rooms,
+    );
+    if (validation != null) {
+      setState(() => _validationError = validation);
+      return;
+    }
+
     setState(() {
       _saving = true;
       _error = null;
@@ -104,14 +141,13 @@ class _AdminFloorPlanScreenState extends State<AdminFloorPlanScreen> {
         boundaryPoints: room.boundaryPoints,
         positioningMode: room.positioningMode,
         minConfidenceScore: room.minConfidenceScore,
-        lateAfterMinutes: room.lateAfterMinutes,
         attendanceThreshold: room.attendanceThreshold,
       );
       _updateSelectedRoom(saved);
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Saved layout for Room ${saved.code}.')),
+        SnackBar(content: Text('Saved layout for ${saved.displayLabel}.')),
       );
     } catch (error) {
       if (!mounted) return;
@@ -122,16 +158,151 @@ class _AdminFloorPlanScreenState extends State<AdminFloorPlanScreen> {
     }
   }
 
+  Future<void> _addCorridor() async {
+    final labelCtrl = TextEditingController(text: 'Corridor');
+    final xCtrl = TextEditingController(text: '1');
+    final yCtrl = TextEditingController(text: '13');
+    final wCtrl = TextEditingController(
+      text: (_floor.widthM - 2).clamp(4, 60).toStringAsFixed(0),
+    );
+    final lCtrl = TextEditingController(text: '3');
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Add Corridor'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: labelCtrl,
+                decoration: const InputDecoration(labelText: 'Corridor Label'),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: xCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'X (m)'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: yCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'Y (m)'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: wCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'Width (m)'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: lCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'Length (m)'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Add'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final nextCorridors = [
+      ..._floor.corridors,
+      FloorCorridor(
+        id: 'cor-${DateTime.now().microsecondsSinceEpoch}',
+        label: labelCtrl.text.trim().isEmpty
+            ? 'Corridor'
+            : labelCtrl.text.trim(),
+        x: double.tryParse(xCtrl.text) ?? 1,
+        y: double.tryParse(yCtrl.text) ?? 13,
+        width: double.tryParse(wCtrl.text) ?? 10,
+        length: double.tryParse(lCtrl.text) ?? 3,
+      ),
+    ];
+    try {
+      final saved = await context.read<AppState>().repository.saveFloor(
+        id: _floor.id,
+        buildingId: _floor.buildingId,
+        floorNumber: _floor.floorNumber,
+        name: _floor.name,
+        widthM: _floor.widthM,
+        lengthM: _floor.lengthM,
+        elevationM: _floor.elevationM,
+        corridors: nextCorridors,
+      );
+      if (!mounted) return;
+      setState(() => _floor = saved);
+    } catch (error) {
+      if (mounted) await showError(context, error);
+    }
+  }
+
+  Future<void> _removeCorridor(FloorCorridor c) async {
+    final next = _floor.corridors.where((item) => item.id != c.id).toList();
+    try {
+      final saved = await context.read<AppState>().repository.saveFloor(
+        id: _floor.id,
+        buildingId: _floor.buildingId,
+        floorNumber: _floor.floorNumber,
+        name: _floor.name,
+        widthM: _floor.widthM,
+        lengthM: _floor.lengthM,
+        elevationM: _floor.elevationM,
+        corridors: next,
+      );
+      if (!mounted) return;
+      setState(() => _floor = saved);
+    } catch (error) {
+      if (mounted) await showError(context, error);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final selected = _selectedRoom;
     return Scaffold(
       appBar: AppBar(
-        title: Text('${widget.building.code} · ${widget.floor.name}'),
+        title: Text('${widget.building.code} · ${_floor.name}'),
         actions: [
+          IconButton(
+            tooltip: 'Add Corridor',
+            onPressed: _addCorridor,
+            icon: const Icon(Icons.route_outlined),
+          ),
           if (selected != null)
             TextButton.icon(
-              onPressed: _saving ? null : _saveSelected,
+              onPressed: _saving || _validationError != null
+                  ? null
+                  : _saveSelected,
               icon: _saving
                   ? const SizedBox(
                       width: 16,
@@ -152,26 +323,37 @@ class _AdminFloorPlanScreenState extends State<AdminFloorPlanScreen> {
                   InfoBanner(
                     message: _error!,
                     icon: Icons.error_outline_rounded,
-                    color: Colors.red,
+                    color: AppColors.absent,
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                if (_validationError != null) ...[
+                  InfoBanner(
+                    message: _validationError!,
+                    icon: Icons.warning_amber_rounded,
+                    color: AppColors.absent,
                   ),
                   const SizedBox(height: 10),
                 ],
                 SectionCard(
                   title:
-                      'Interactive Floor Plan (${widget.floor.widthM.toStringAsFixed(0)}m × ${widget.floor.lengthM.toStringAsFixed(0)}m)',
+                      'Floor Plan (${_floor.widthM.toStringAsFixed(0)}m × ${_floor.lengthM.toStringAsFixed(0)}m)',
                   subtitle:
-                      'Tap a room to select, drag to reposition on the 1m grid',
+                      'Tap a room rectangle to select, drag to reposition. Overlapping boundaries are blocked.',
+                  trailing: TextButton.icon(
+                    onPressed: _addCorridor,
+                    icon: const Icon(Icons.add_rounded, size: 16),
+                    label: const Text('Corridor'),
+                  ),
                   child: Column(
                     children: [
                       LayoutBuilder(
                         builder: (context, constraints) {
                           final canvasWidth = constraints.maxWidth;
-                          final scale = canvasWidth / widget.floor.widthM;
-                          final canvasHeight = (widget.floor.lengthM * scale)
-                              .clamp(220.0, 420.0);
-                          final pxPerMeterX = canvasWidth / widget.floor.widthM;
-                          final pxPerMeterY =
-                              canvasHeight / widget.floor.lengthM;
+                          final pxPerMeterX = canvasWidth / _floor.widthM;
+                          final rawHeight = _floor.lengthM * pxPerMeterX;
+                          final canvasHeight = rawHeight.clamp(220.0, 420.0);
+                          final pxPerMeterY = canvasHeight / _floor.lengthM;
                           final mScale = pxPerMeterX < pxPerMeterY
                               ? pxPerMeterX
                               : pxPerMeterY;
@@ -182,8 +364,14 @@ class _AdminFloorPlanScreenState extends State<AdminFloorPlanScreen> {
                               final my = details.localPosition.dy / mScale;
                               for (final r in _rooms) {
                                 final poly = r.effectivePolygon();
-                                if (_containsPoint(mx, my, poly)) {
-                                  setState(() => _selectedRoomId = r.id);
+                                if (IndoorLocator.isPointInPolygon(
+                                  RoomPoint(x: mx, y: my),
+                                  poly,
+                                )) {
+                                  setState(() {
+                                    _selectedRoomId = r.id;
+                                    _recomputeValidation();
+                                  });
                                   return;
                                 }
                               }
@@ -193,68 +381,42 @@ class _AdminFloorPlanScreenState extends State<AdminFloorPlanScreen> {
                               if (cur == null) return;
                               final dxM = details.delta.dx / mScale;
                               final dyM = details.delta.dy / mScale;
-                              if (cur.boundaryType ==
-                                      RoomBoundaryType.polygon &&
-                                  cur.boundaryPoints.isNotEmpty) {
-                                _updateSelectedRoom(
-                                  cur.copyWith(
-                                    boundaryPoints: cur.boundaryPoints
-                                        .map(
-                                          (p) => RoomPoint(
-                                            x: (p.x + dxM).clamp(
-                                              0.0,
-                                              widget.floor.widthM,
-                                            ),
-                                            y: (p.y + dyM).clamp(
-                                              0.0,
-                                              widget.floor.lengthM,
-                                            ),
-                                          ),
-                                        )
-                                        .toList(),
-                                  ),
-                                );
-                              } else {
-                                final newX = (cur.originXM + dxM).clamp(
+                              final newX = (cur.originXM + dxM).clamp(
+                                0.0,
+                                (_floor.widthM - cur.widthM).clamp(
                                   0.0,
-                                  (widget.floor.widthM - cur.widthM).clamp(
-                                    0.0,
-                                    widget.floor.widthM,
-                                  ),
-                                );
-                                final newY = (cur.originYM + dyM).clamp(
+                                  _floor.widthM,
+                                ),
+                              );
+                              final newY = (cur.originYM + dyM).clamp(
+                                0.0,
+                                (_floor.lengthM - cur.lengthM).clamp(
                                   0.0,
-                                  (widget.floor.lengthM - cur.lengthM).clamp(
-                                    0.0,
-                                    widget.floor.lengthM,
-                                  ),
-                                );
-                                _updateSelectedRoom(
-                                  cur.copyWith(
-                                    originXM: (newX * 2).round() / 2,
-                                    originYM: (newY * 2).round() / 2,
-                                  ),
-                                );
-                              }
+                                  _floor.lengthM,
+                                ),
+                              );
+                              _updateSelectedRoom(
+                                cur.copyWith(
+                                  originXM: (newX * 2).round() / 2,
+                                  originYM: (newY * 2).round() / 2,
+                                ),
+                              );
                             },
                             child: Container(
                               width: canvasWidth,
                               height: canvasHeight,
                               decoration: BoxDecoration(
                                 color: AppColors.surface,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: AppColors.adminNavy.withValues(
-                                    alpha: 0.25,
-                                  ),
-                                ),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: AppColors.border),
                               ),
                               child: CustomPaint(
                                 painter: _FloorPlanPainter(
-                                  floor: widget.floor,
+                                  floor: _floor,
                                   rooms: _rooms,
                                   aps: _aps,
                                   selectedRoomId: _selectedRoomId,
+                                  hasOverlapError: _validationError != null,
                                   pxPerMeter: mScale,
                                 ),
                               ),
@@ -262,172 +424,80 @@ class _AdminFloorPlanScreenState extends State<AdminFloorPlanScreen> {
                           );
                         },
                       ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: const [
-                          Icon(
-                            Icons.wifi_tethering_rounded,
-                            size: 16,
-                            color: AppColors.accent,
-                          ),
-                          SizedBox(width: 6),
-                          Text(
-                            'Wi-Fi APs',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: AppColors.muted,
-                            ),
-                          ),
-                          SizedBox(width: 14),
-                          Icon(
-                            Icons.crop_square_rounded,
-                            size: 16,
-                            color: AppColors.primary,
-                          ),
-                          SizedBox(width: 6),
-                          Text(
-                            'Selected Room Boundary',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: AppColors.muted,
-                            ),
-                          ),
-                        ],
-                      ),
+                      if (_floor.corridors.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: _floor.corridors
+                              .map(
+                                (c) => InputChip(
+                                  label: Text(
+                                    '${c.label} (${c.width.toStringAsFixed(0)}×${c.length.toStringAsFixed(0)}m)',
+                                    style: const TextStyle(fontSize: 11),
+                                  ),
+                                  onDeleted: () => _removeCorridor(c),
+                                ),
+                              )
+                              .toList(),
+                        ),
+                      ],
                     ],
                   ),
                 ),
                 if (selected != null) ...[
                   const SizedBox(height: 14),
                   SectionCard(
-                    title: 'Boundary Editor · Room ${selected.code}',
+                    title: '${selected.displayLabel} · Boundary & Dimensions',
                     subtitle:
-                        '${selected.name} (${selected.widthM.toStringAsFixed(1)}m × ${selected.lengthM.toStringAsFixed(1)}m × ${selected.heightM.toStringAsFixed(1)}m)',
+                        'Position (${selected.originXM.toStringAsFixed(1)}m, ${selected.originYM.toStringAsFixed(1)}m) · '
+                        '${selected.widthM.toStringAsFixed(1)}m × ${selected.lengthM.toStringAsFixed(1)}m × ${selected.heightM.toStringAsFixed(1)}m',
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        SegmentedButton<RoomBoundaryType>(
-                          segments: const [
-                            ButtonSegment(
-                              value: RoomBoundaryType.rectangle,
-                              label: Text('Rectangle'),
-                              icon: Icon(Icons.crop_square_rounded),
-                            ),
-                            ButtonSegment(
-                              value: RoomBoundaryType.polygon,
-                              label: Text('Polygon (future-ready)'),
-                              icon: Icon(Icons.polyline_rounded),
-                            ),
-                          ],
-                          selected: {selected.boundaryType},
-                          onSelectionChanged: (val) {
-                            final nextType = val.first;
-                            if (nextType == RoomBoundaryType.polygon &&
-                                selected.boundaryPoints.length < 3) {
-                              _updateSelectedRoom(
-                                selected.copyWith(
-                                  boundaryType: nextType,
-                                  boundaryPoints: selected.effectivePolygon(),
-                                ),
-                              );
-                            } else {
-                              _updateSelectedRoom(
-                                selected.copyWith(boundaryType: nextType),
-                              );
-                            }
-                          },
+                        Text(
+                          'Width: ${selected.widthM.toStringAsFixed(1)} m',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
-                        const SizedBox(height: 14),
-                        if (selected.boundaryType ==
-                            RoomBoundaryType.rectangle) ...[
-                          Text(
-                            'Width: ${selected.widthM.toStringAsFixed(1)} m',
-                            style: const TextStyle(fontWeight: FontWeight.w700),
+                        Slider(
+                          value: selected.widthM.clamp(2, _floor.widthM),
+                          min: 2,
+                          max: _floor.widthM,
+                          onChanged: (v) => _updateSelectedRoom(
+                            selected.copyWith(widthM: (v * 2).round() / 2),
                           ),
-                          Slider(
-                            value: selected.widthM.clamp(2, widget.floor.widthM),
-                            min: 2,
-                            max: widget.floor.widthM,
-                            onChanged: (v) => _updateSelectedRoom(
-                              selected.copyWith(widthM: (v * 2).round() / 2),
-                            ),
+                        ),
+                        Text(
+                          'Length: ${selected.lengthM.toStringAsFixed(1)} m',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        Slider(
+                          value: selected.lengthM.clamp(2, _floor.lengthM),
+                          min: 2,
+                          max: _floor.lengthM,
+                          onChanged: (v) => _updateSelectedRoom(
+                            selected.copyWith(lengthM: (v * 2).round() / 2),
                           ),
-                          Text(
-                            'Length: ${selected.lengthM.toStringAsFixed(1)} m',
-                            style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        Text(
+                          'Height: ${selected.heightM.toStringAsFixed(1)} m',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        Slider(
+                          value: selected.heightM.clamp(2.0, 8.0),
+                          min: 2.0,
+                          max: 8.0,
+                          onChanged: (v) => _updateSelectedRoom(
+                            selected.copyWith(heightM: (v * 2).round() / 2),
                           ),
-                          Slider(
-                            value: selected.lengthM.clamp(
-                              2,
-                              widget.floor.lengthM,
-                            ),
-                            min: 2,
-                            max: widget.floor.lengthM,
-                            onChanged: (v) => _updateSelectedRoom(
-                              selected.copyWith(lengthM: (v * 2).round() / 2),
-                            ),
-                          ),
-                          Text(
-                            'Rotation: ${selected.rotationDeg.toStringAsFixed(0)}°',
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          Slider(
-                            value: selected.rotationDeg.clamp(-180, 180),
-                            min: -180,
-                            max: 180,
-                            divisions: 24,
-                            onChanged: (v) => _updateSelectedRoom(
-                              selected.copyWith(rotationDeg: v),
-                            ),
-                          ),
-                        ] else ...[
-                          const Text(
-                            'Polygon boundary vertices (meters relative to floor origin):',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: AppColors.muted,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          for (
-                            var i = 0;
-                            i < selected.boundaryPoints.length;
-                            i++
-                          )
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 6),
-                              child: Row(
-                                children: [
-                                  Text(
-                                    'V${i + 1}: (${selected.boundaryPoints[i].x.toStringAsFixed(1)}m, ${selected.boundaryPoints[i].y.toStringAsFixed(1)}m)',
-                                    style: const TextStyle(fontSize: 13),
-                                  ),
-                                  const Spacer(),
-                                  IconButton(
-                                    icon: const Icon(Icons.remove_circle_outline, size: 18),
-                                    onPressed:
-                                        selected.boundaryPoints.length > 3
-                                        ? () {
-                                            final next = List<RoomPoint>.from(
-                                              selected.boundaryPoints,
-                                            )..removeAt(i);
-                                            _updateSelectedRoom(
-                                              selected.copyWith(
-                                                boundaryPoints: next,
-                                              ),
-                                            );
-                                          }
-                                        : null,
-                                  ),
-                                ],
-                              ),
-                            ),
-                        ],
-                        const SizedBox(height: 12),
+                        ),
+                        const SizedBox(height: 8),
                         FilledButton.icon(
-                          onPressed: _saving ? null : _saveSelected,
+                          onPressed: _saving || _validationError != null
+                              ? null
+                              : _saveSelected,
                           icon: const Icon(Icons.save_outlined),
-                          label: Text('Save Room ${selected.code} Boundary'),
+                          label: Text('Save ${selected.displayLabel} Boundary'),
                         ),
                       ],
                     ),
@@ -437,22 +507,6 @@ class _AdminFloorPlanScreenState extends State<AdminFloorPlanScreen> {
             ),
     );
   }
-
-  bool _containsPoint(double x, double y, List<RoomPoint> poly) {
-    if (poly.length < 3) return false;
-    var inside = false;
-    for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-      final xi = poly[i].x;
-      final yi = poly[i].y;
-      final xj = poly[j].x;
-      final yj = poly[j].y;
-      final hit =
-          ((yi > y) != (yj > y)) &&
-          (x < (xj - xi) * (y - yi) / ((yj - yi) == 0 ? 1e-9 : (yj - yi)) + xi);
-      if (hit) inside = !inside;
-    }
-    return inside;
-  }
 }
 
 class _FloorPlanPainter extends CustomPainter {
@@ -461,6 +515,7 @@ class _FloorPlanPainter extends CustomPainter {
     required this.rooms,
     required this.aps,
     required this.selectedRoomId,
+    required this.hasOverlapError,
     required this.pxPerMeter,
   });
 
@@ -468,24 +523,70 @@ class _FloorPlanPainter extends CustomPainter {
   final List<Room> rooms;
   final List<RoomAccessPoint> aps;
   final String? selectedRoomId;
+  final bool hasOverlapError;
   final double pxPerMeter;
 
   @override
   void paint(Canvas canvas, Size size) {
     final gridPaint = Paint()
-      ..color = Colors.black.withValues(alpha: 0.06)
+      ..color = AppColors.primaryDark.withValues(alpha: 0.06)
       ..strokeWidth = 1;
 
-    // 2m grid lines
     for (var x = 0.0; x <= floor.widthM; x += 2.0) {
       final dx = x * pxPerMeter;
-      canvas.drawLine(Offset(dx, 0), Offset(dx, floor.lengthM * pxPerMeter), gridPaint);
+      canvas.drawLine(
+        Offset(dx, 0),
+        Offset(dx, floor.lengthM * pxPerMeter),
+        gridPaint,
+      );
     }
     for (var y = 0.0; y <= floor.lengthM; y += 2.0) {
       final dy = y * pxPerMeter;
-      canvas.drawLine(Offset(0, dy), Offset(floor.widthM * pxPerMeter, dy), gridPaint);
+      canvas.drawLine(
+        Offset(0, dy),
+        Offset(floor.widthM * pxPerMeter, dy),
+        gridPaint,
+      );
     }
 
+    // Draw corridors first
+    for (final c in floor.corridors) {
+      final rect = Rect.fromLTWH(
+        c.x * pxPerMeter,
+        c.y * pxPerMeter,
+        c.width * pxPerMeter,
+        c.length * pxPerMeter,
+      );
+      canvas.drawRect(
+        rect,
+        Paint()..color = AppColors.muted.withValues(alpha: 0.14),
+      );
+      canvas.drawRect(
+        rect,
+        Paint()
+          ..color = AppColors.muted.withValues(alpha: 0.4)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1,
+      );
+      final tp = TextPainter(
+        text: TextSpan(
+          text: c.label.toUpperCase(),
+          style: const TextStyle(
+            color: AppColors.muted,
+            fontSize: 9,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 1.1,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(
+        canvas,
+        Offset(rect.center.dx - tp.width / 2, rect.center.dy - tp.height / 2),
+      );
+    }
+
+    // Draw rooms as architectural rectangles/squares
     for (final room in rooms) {
       final isSelected = room.id == selectedRoomId;
       final poly = room.effectivePolygon();
@@ -498,17 +599,23 @@ class _FloorPlanPainter extends CustomPainter {
       }
       path.close();
 
-      final fill = Paint()
-        ..color = (isSelected ? AppColors.primary : AppColors.adminNavy)
-            .withValues(alpha: isSelected ? 0.22 : 0.10)
-        ..style = PaintingStyle.fill;
-      final stroke = Paint()
-        ..color = isSelected ? AppColors.primary : AppColors.adminNavy
-        ..strokeWidth = isSelected ? 2.5 : 1.4
-        ..style = PaintingStyle.stroke;
+      final color = isSelected && hasOverlapError
+          ? AppColors.absent
+          : isSelected
+          ? AppColors.primary
+          : AppColors.primaryDark;
 
-      canvas.drawPath(path, fill);
-      canvas.drawPath(path, stroke);
+      canvas.drawPath(
+        path,
+        Paint()..color = color.withValues(alpha: isSelected ? 0.18 : 0.08),
+      );
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = color
+          ..strokeWidth = isSelected ? 2.6 : 1.5
+          ..style = PaintingStyle.stroke,
+      );
 
       var cx = 0.0;
       var cy = 0.0;
@@ -521,9 +628,12 @@ class _FloorPlanPainter extends CustomPainter {
 
       final tp = TextPainter(
         text: TextSpan(
-          text: '${room.code}\n${room.widthM.toStringAsFixed(0)}×${room.lengthM.toStringAsFixed(0)}m',
+          text:
+              '${room.displayLabel}\n${room.widthM.toStringAsFixed(0)}×${room.lengthM.toStringAsFixed(0)}m',
           style: TextStyle(
-            color: isSelected ? AppColors.primaryDark : AppColors.ink,
+            color: isSelected && hasOverlapError
+                ? AppColors.absent
+                : AppColors.ink,
             fontSize: 11,
             fontWeight: FontWeight.w800,
           ),
@@ -534,11 +644,13 @@ class _FloorPlanPainter extends CustomPainter {
       tp.paint(canvas, Offset(cx - tp.width / 2, cy - tp.height / 2));
     }
 
-    // Draw registered AP anchors
     final apPaint = Paint()..color = AppColors.accent;
     for (final ap in aps) {
-      final pt = Offset(ap.posXM * pxPerMeter, ap.posYM * pxPerMeter);
-      canvas.drawCircle(pt, 5, apPaint);
+      canvas.drawCircle(
+        Offset(ap.posXM * pxPerMeter, ap.posYM * pxPerMeter),
+        4.5,
+        apPaint,
+      );
     }
   }
 

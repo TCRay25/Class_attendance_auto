@@ -13,6 +13,16 @@ class IndoorPositioningService extends ChangeNotifier {
   bool _isDetecting = false;
   bool get isDetecting => _isDetecting;
 
+  Future<bool> isGoogleMapsConfigured() async {
+    if (kIsWeb || !Platform.isAndroid) return false;
+    try {
+      final ok = await _channel.invokeMethod<bool>('isGoogleMapsConfigured');
+      return ok == true;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   Future<HardwareCapabilities> getCapabilities() async {
     if (kIsWeb || !Platform.isAndroid) {
       return HardwareCapabilities(

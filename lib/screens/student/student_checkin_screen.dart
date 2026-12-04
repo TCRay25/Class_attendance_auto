@@ -289,7 +289,7 @@ class _StudentCheckInScreenState extends State<StudentCheckInScreen> {
             InfoBanner(
               message: 'Hardware note: ${_capabilities!.limitationReason}',
               icon: Icons.perm_device_information_rounded,
-              color: AppColors.late,
+              color: AppColors.unknown,
             ),
           ],
           const SizedBox(height: 14),
@@ -369,7 +369,7 @@ class _ResultCard extends StatelessWidget {
         : result.presenceState == DevicePresenceState.detected
         ? AppColors.present
         : result.presenceState == DevicePresenceState.uncertain
-        ? AppColors.late
+        ? AppColors.unknown
         : AppColors.absent;
     return SectionCard(
       child: Column(

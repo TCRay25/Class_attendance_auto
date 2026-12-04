@@ -205,7 +205,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                           message:
                               'Bind this phone before checking in. Attendance cannot be recorded from an unbound device.',
                           icon: Icons.phonelink_lock_rounded,
-                          color: AppColors.late,
+                          color: AppColors.unknown,
                           action: TextButton(
                             onPressed: () => app.bindDevice(),
                             child: const Text('Bind'),
@@ -392,7 +392,7 @@ class _CourseCard extends StatelessWidget {
               Row(
                 children: [
                   Text(
-                    '${summary?.presentCount ?? 0} ${L10n.t('present', language)} · ${summary?.lateCount ?? 0} ${L10n.t('late', language)}',
+                    '${summary?.presentCount ?? 0} ${L10n.t('present', language)} · ${summary?.absentCount ?? 0} ${L10n.t('absent', language)}',
                     style: const TextStyle(color: AppColors.muted, fontSize: 12),
                   ),
                   const Spacer(),

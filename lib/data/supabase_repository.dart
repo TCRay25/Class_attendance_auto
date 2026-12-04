@@ -319,6 +319,48 @@ class SupabaseRepository implements AppRepository {
   }
 
   @override
+  Future<LiveRoster> roomPreviewRoster(String courseId, String roomId) async {
+    try {
+      final existing = await openSession(courseId);
+      if (existing != null && existing.session.roomId == roomId) {
+        return await liveRoster(existing.session.id);
+      }
+      final enrolled = await _client
+          .from('course_enrollments')
+          .select('student_id, users(full_name, student_id)')
+          .eq('course_id', courseId);
+      final entries = _list(enrolled).map((row) {
+        final user = _map(row['users']);
+        return RosterEntry(
+          studentId: row['student_id'].toString(),
+          studentCode: (user['student_id'] ?? '').toString(),
+          name: (user['full_name'] ?? '').toString(),
+          presenceState: DevicePresenceState.offline,
+        );
+      }).toList()..sort((a, b) => a.studentCode.compareTo(b.studentCode));
+
+      return LiveRoster(
+        session: ClassSession(
+          id: '',
+          courseId: courseId,
+          teacherId: '',
+          shortId: 0,
+          startsAt: DateTime.now(),
+          status: 'preview',
+          roomId: roomId,
+        ),
+        entries: entries,
+        presentCount: 0,
+        absentCount: entries.length,
+        offlineCount: entries.length,
+        lastUpdatedAt: DateTime.now(),
+      );
+    } catch (error) {
+      throw _wrap(error);
+    }
+  }
+
+  @override
   Future<LiveRoster> liveRoster(String sessionId) async {
     try {
       final result = await _client.rpc(
@@ -379,7 +421,6 @@ class SupabaseRepository implements AppRepository {
   Future<ClassSession> finalizeSession({
     required String sessionId,
     List<String>? confirmedStudentIds,
-    List<String> lateStudentIds = const [],
   }) async {
     try {
       final result = await _client.rpc(
@@ -387,7 +428,6 @@ class SupabaseRepository implements AppRepository {
         params: {
           'p_session_id': sessionId,
           'p_confirmed_student_ids': confirmedStudentIds,
-          'p_late_student_ids': lateStudentIds,
         },
       );
       return ClassSession.fromJson(_map(result));
@@ -502,6 +542,34 @@ class SupabaseRepository implements AppRepository {
   }
 
   @override
+  Future<List<PlaceSearchResult>> searchPlaces(String query) async {
+    try {
+      final response = await _client.functions.invoke(
+        'maps-places',
+        body: {'action': 'search', 'query': query},
+      );
+      final data = _map(response.data);
+      return _list(data['results']).map(PlaceSearchResult.fromJson).toList();
+    } catch (error) {
+      throw _wrap(error);
+    }
+  }
+
+  @override
+  Future<String> reverseGeocode(double latitude, double longitude) async {
+    try {
+      final response = await _client.functions.invoke(
+        'maps-places',
+        body: {'action': 'reverse', 'lat': latitude, 'lon': longitude},
+      );
+      final data = _map(response.data);
+      return data['address']?.toString() ?? '';
+    } catch (error) {
+      throw _wrap(error);
+    }
+  }
+
+  @override
   Future<IndoorLocationConfig> indoorConfig() async {
     try {
       final result = await _client
@@ -527,7 +595,7 @@ class SupabaseRepository implements AppRepository {
         'admin_update_indoor_config',
         params: {
           'p_attendance_threshold': config.attendanceThreshold,
-          'p_late_after_minutes': config.lateAfterMinutes,
+          'p_late_after_minutes': 0,
           'p_offline_grace_seconds': config.offlineGraceSeconds,
           'p_preferred_mode': config.preferredMode,
           'p_min_confidence_score': config.minConfidenceScore,
@@ -560,6 +628,8 @@ class SupabaseRepository implements AppRepository {
     required double latitude,
     required double longitude,
     double geofenceRadiusM = 120,
+    String address = '',
+    String placeId = '',
   }) async {
     try {
       final result = await _client.rpc(
@@ -571,6 +641,8 @@ class SupabaseRepository implements AppRepository {
           'p_latitude': latitude,
           'p_longitude': longitude,
           'p_geofence_radius_m': geofenceRadiusM,
+          'p_address': address,
+          'p_place_id': placeId,
         },
       );
       return Building.fromJson(_map(result));
@@ -611,6 +683,7 @@ class SupabaseRepository implements AppRepository {
     double widthM = 40,
     double lengthM = 30,
     double elevationM = 0,
+    List<FloorCorridor> corridors = const [],
   }) async {
     try {
       final result = await _client.rpc(
@@ -623,6 +696,7 @@ class SupabaseRepository implements AppRepository {
           'p_width_m': widthM,
           'p_length_m': lengthM,
           'p_elevation_m': elevationM,
+          'p_corridors': corridors.map((c) => c.toJson()).toList(),
         },
       );
       return Floor.fromJson(_map(result));
@@ -678,7 +752,6 @@ class SupabaseRepository implements AppRepository {
     List<RoomPoint> boundaryPoints = const [],
     String positioningMode = 'auto',
     double minConfidenceScore = 0.65,
-    int lateAfterMinutes = 10,
     int attendanceThreshold = 75,
   }) async {
     try {
@@ -702,7 +775,7 @@ class SupabaseRepository implements AppRepository {
           'p_boundary_points': boundaryPoints.map((p) => p.toJson()).toList(),
           'p_positioning_mode': positioningMode,
           'p_min_confidence_score': minConfidenceScore,
-          'p_late_after_minutes': lateAfterMinutes,
+          'p_late_after_minutes': 0,
           'p_attendance_threshold': attendanceThreshold,
         },
       );

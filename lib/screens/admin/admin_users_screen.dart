@@ -130,13 +130,32 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                             mainAxisAlignment: MainAxisAlignment.center,
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
-                              StatusPill(
-                                status: u.status == AccountStatus.active
-                                    ? AttendanceStatus.present
-                                    : u.status == AccountStatus.pending
-                                    ? AttendanceStatus.late
-                                    : AttendanceStatus.absent,
-                                label: u.status.value.toUpperCase(),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: (u.status == AccountStatus.active
+                                          ? AppColors.present
+                                          : u.status == AccountStatus.pending
+                                          ? AppColors.unknown
+                                          : AppColors.absent)
+                                      .withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  u.status.value.toUpperCase(),
+                                  style: TextStyle(
+                                    color: u.status == AccountStatus.active
+                                        ? AppColors.present
+                                        : u.status == AccountStatus.pending
+                                        ? AppColors.unknown
+                                        : AppColors.absent,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 11,
+                                  ),
+                                ),
                               ),
                               if (u.isStudent) ...[
                                 const SizedBox(height: 4),

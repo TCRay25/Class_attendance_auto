@@ -20,10 +20,13 @@
         android:required="false" />
 
     <application
-        android:label="GSTU Attendance"
+        android:label="Smart Attend"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false">
+        <meta-data
+            android:name="com.google.android.geo.API_KEY"
+            android:value="${MAPS_API_KEY}" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

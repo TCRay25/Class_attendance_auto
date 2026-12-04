@@ -22,11 +22,11 @@ class ExportService {
       'Student ID',
       'Name',
       ...sheet.sessions.map((session) => Fmt.shortDate(session.startsAt)),
+      'Total',
       'Present',
-      'Late',
       'Absent',
-      'Percentage',
-      'At risk',
+      'Score (%)',
+      'Status',
     ]);
     for (final row in sheet.rows) {
       rows.add([
@@ -35,19 +35,19 @@ class ExportService {
         ...sheet.sessions.map(
           (session) => _shortStatus(row.statuses[session.id]),
         ),
+        row.totalSessions.toString(),
         row.presentCount.toString(),
-        row.lateCount.toString(),
         row.absentCount.toString(),
         Fmt.percent(row.percentage),
-        row.atRisk ? 'YES' : 'NO',
+        row.atRisk ? 'BELOW TARGET' : 'OK',
       ]);
     }
     rows.add([]);
     rows.add([
       'Course',
       '${sheet.course.code} - ${sheet.course.title}',
-      'Threshold',
-      '${sheet.threshold}%',
+      'Rule',
+      'Score = (Present / Total Sessions) * 100% | Target >= ${sheet.threshold}%',
     ]);
     final body = Csv().encode(rows);
     return '\uFEFF$body';
@@ -63,11 +63,11 @@ class ExportService {
       ...sheet.sessions.map(
         (session) => TextCellValue(Fmt.shortDate(session.startsAt)),
       ),
+      TextCellValue('Total'),
       TextCellValue('Present'),
-      TextCellValue('Late'),
       TextCellValue('Absent'),
-      TextCellValue('Percentage'),
-      TextCellValue('At risk'),
+      TextCellValue('Score (%)'),
+      TextCellValue('Below Target'),
     ]);
     for (final row in sheet.rows) {
       target.appendRow([
@@ -76,8 +76,8 @@ class ExportService {
         ...sheet.sessions.map(
           (session) => TextCellValue(_shortStatus(row.statuses[session.id])),
         ),
+        IntCellValue(row.totalSessions),
         IntCellValue(row.presentCount),
-        IntCellValue(row.lateCount),
         IntCellValue(row.absentCount),
         TextCellValue(Fmt.percent(row.percentage)),
         TextCellValue(row.atRisk ? 'YES' : 'NO'),
@@ -101,8 +101,8 @@ class ExportService {
       'ID',
       'Name',
       ...sheet.sessions.map((session) => Fmt.shortDate(session.startsAt)),
+      'Tot',
       'P',
-      'L',
       'A',
       '%',
     ];
@@ -114,8 +114,8 @@ class ExportService {
             ...sheet.sessions.map(
               (session) => _shortStatus(row.statuses[session.id]),
             ),
+            row.totalSessions.toString(),
             row.presentCount.toString(),
-            row.lateCount.toString(),
             row.absentCount.toString(),
             row.percentage.toStringAsFixed(1),
           ],
@@ -144,7 +144,7 @@ class ExportService {
           ),
           pw.SizedBox(height: 12),
           if (sheet.sessions.isEmpty)
-            pw.Text('No closed sessions yet.')
+            pw.Text('No finalized sessions yet.')
           else
             pw.TableHelper.fromTextArray(
               headers: headers,
@@ -152,7 +152,7 @@ class ExportService {
               headerStyle: pw.TextStyle(font: bold, fontSize: 7),
               cellStyle: pw.TextStyle(font: regular, fontSize: 7),
               headerDecoration: const pw.BoxDecoration(
-                color: PdfColors.green100,
+                color: PdfColors.indigo50,
               ),
               cellAlignment: pw.Alignment.centerLeft,
               headerAlignment: pw.Alignment.centerLeft,
@@ -160,7 +160,7 @@ class ExportService {
             ),
           pw.SizedBox(height: 10),
           pw.Text(
-            'Threshold: ${sheet.threshold}% · Generated ${Fmt.dateTime(DateTime.now())}',
+            'Rule: Score = (Present / Total Sessions) * 100% · Target: ${sheet.threshold}% · Generated ${Fmt.dateTime(DateTime.now())}',
             style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
           ),
         ],
@@ -213,5 +213,5 @@ class ExportService {
     );
   }
 
-  String _shortStatus(AttendanceStatus? status) => status?.shortLabel ?? '';
+  String _shortStatus(AttendanceStatus? status) => status?.shortLabel ?? 'A';
 }

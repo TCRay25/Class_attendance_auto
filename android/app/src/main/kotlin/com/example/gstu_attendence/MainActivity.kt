@@ -42,9 +42,28 @@ class MainActivity : FlutterActivity() {
                     "getCapabilities" -> result.success(buildCapabilities())
                     "requestPermissions" -> requestIndoorPermissions(result)
                     "probeIndoorLocation" -> runIndoorProbe(result)
+                    "isGoogleMapsConfigured" -> result.success(hasGoogleMapsKey())
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun hasGoogleMapsKey(): Boolean {
+        return try {
+            val appInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                packageManager.getApplicationInfo(
+                    packageName,
+                    PackageManager.ApplicationInfoFlags.of(PackageManager.GET_META_DATA.toLong())
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.getApplicationInfo(packageName, PackageManager.GET_META_DATA)
+            }
+            val key = appInfo.metaData?.getString("com.google.android.geo.API_KEY")?.trim().orEmpty()
+            key.isNotEmpty() && !key.startsWith("YOUR_")
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun requiredPermissions(): Array<String> {

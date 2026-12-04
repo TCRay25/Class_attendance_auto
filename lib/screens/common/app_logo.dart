@@ -14,7 +14,7 @@ class AppLogo extends StatelessWidget {
       width: size,
       height: size,
       fit: fit,
-      semanticsLabel: 'GSTU Attendance logo',
+      semanticsLabel: 'Smart Attend logo',
     );
   }
 }

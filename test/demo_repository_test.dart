@@ -15,9 +15,13 @@ void main() {
 
   test('only Student, Teacher, and Admin roles can sign in and edit profile', () async {
     expect(UserRole.values, [UserRole.admin, UserRole.teacher, UserRole.student]);
+    expect(AttendanceStatus.values, [
+      AttendanceStatus.present,
+      AttendanceStatus.absent,
+    ]);
 
     final admin = await repository.login(
-      identifier: 'admin@gstu.edu.bd',
+      identifier: 'admin@smartattend.edu',
       password: 'admin123',
     );
     expect(admin.role, UserRole.admin);
@@ -28,7 +32,7 @@ void main() {
     expect(updatedAdmin.fullName, 'Updated Admin');
 
     final teacher = await repository.login(
-      identifier: 'teacher@gstu.edu.bd',
+      identifier: 'teacher@smartattend.edu',
       password: 'teacher123',
     );
     expect(teacher.role, UserRole.teacher);
@@ -52,7 +56,7 @@ void main() {
     );
 
     await repository.login(
-      identifier: 'admin@gstu.edu.bd',
+      identifier: 'admin@smartattend.edu',
       password: 'admin123',
     );
     final pending = await repository.pendingUsers();
@@ -68,11 +72,16 @@ void main() {
 
   test('teacher starts room session, student sends probe, teacher reviews and finalizes', () async {
     await repository.login(
-      identifier: 'teacher@gstu.edu.bd',
+      identifier: 'teacher@smartattend.edu',
       password: 'teacher123',
     );
     final course = (await repository.myCourses()).firstWhere(
       (item) => item.id == 'course-1',
+    );
+    final preview = await repository.roomPreviewRoster(course.id, 'room-301');
+    expect(
+      preview.insideCount + preview.outsideOrUnknownCount,
+      preview.entries.length,
     );
     final session = await repository.startSession(course.id, roomId: 'room-301');
     expect(session.roomId, 'room-301');
@@ -87,7 +96,7 @@ void main() {
     );
     await repository.bindDevice(profile);
     // Approve pending change request if fingerprint changed
-    await repository.login(identifier: 'admin@gstu.edu.bd', password: 'admin123');
+    await repository.login(identifier: 'admin@smartattend.edu', password: 'admin123');
     final reqs = await repository.deviceRequests();
     final pendingReq = reqs.where((r) => r.userId == 'student-2021001' && r.status == 'pending').toList();
     if (pendingReq.isNotEmpty) {
@@ -113,7 +122,7 @@ void main() {
     expect(result.presenceState, DevicePresenceState.detected);
 
     await repository.login(
-      identifier: 'teacher@gstu.edu.bd',
+      identifier: 'teacher@smartattend.edu',
       password: 'teacher123',
     );
     final roster = await repository.liveRoster(session.id);
@@ -134,7 +143,7 @@ void main() {
 
   test('admin manages buildings, floors, rooms, boundaries, and indoor config', () async {
     await repository.login(
-      identifier: 'admin@gstu.edu.bd',
+      identifier: 'admin@smartattend.edu',
       password: 'admin123',
     );
     final building = await repository.saveBuilding(
@@ -143,6 +152,7 @@ void main() {
       latitude: 23.0200,
       longitude: 89.8350,
       geofenceRadiusM: 150,
+      address: 'Smart Attend Central Campus',
     );
     final floor = await repository.saveFloor(
       buildingId: building.id,
@@ -150,7 +160,18 @@ void main() {
       name: '2nd Floor',
       widthM: 50,
       lengthM: 35,
+      corridors: const [
+        FloorCorridor(
+          id: 'corr-1',
+          label: 'Main Corridor',
+          x: 0,
+          y: 14,
+          width: 50,
+          length: 4,
+        ),
+      ],
     );
+    expect(floor.corridors, hasLength(1));
     final room = await repository.saveRoom(
       buildingId: building.id,
       floorId: floor.id,
@@ -182,6 +203,21 @@ void main() {
     expect(updatedRoom.boundaryType, RoomBoundaryType.polygon);
     expect(updatedRoom.boundaryPoints, hasLength(4));
 
+    // Overlapping room on the same floor must be rejected.
+    await expectLater(
+      repository.saveRoom(
+        buildingId: building.id,
+        floorId: floor.id,
+        code: '202',
+        name: 'Overlap Room',
+        widthM: 6,
+        lengthM: 6,
+        originXM: 3,
+        originYM: 3,
+      ),
+      throwsException,
+    );
+
     final cfg = await repository.updateIndoorConfig(
       const IndoorLocationConfig(preferredMode: 'wifi_rtt', minConfidenceScore: 0.75),
     );
@@ -191,7 +227,7 @@ void main() {
 
   test('admin can import IDs, preview and promote students', () async {
     await repository.login(
-      identifier: 'admin@gstu.edu.bd',
+      identifier: 'admin@smartattend.edu',
       password: 'admin123',
     );
     final options = await repository.registrationOptions();

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/localization.dart';
+import '../../core/theme.dart';
 import '../../models/domain.dart';
 import '../../services/app_state.dart';
 import '../common/widgets.dart';
@@ -131,194 +132,221 @@ class _RegisterScreenState extends State<RegisterScreen> {
           }
           final options = snapshot.data!;
           return SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(18, 10, 18, 28),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SegmentedButton<bool>(
-                    segments: [
-                      ButtonSegment(
-                        value: true,
-                        label: Text(L10n.t('student', language)),
-                        icon: const Icon(Icons.person_outline_rounded),
-                      ),
-                      ButtonSegment(
-                        value: false,
-                        label: Text(L10n.t('teacher', language)),
-                        icon: const Icon(Icons.co_present_outlined),
-                      ),
-                    ],
-                    selected: {_student},
-                    onSelectionChanged: (value) {
-                      setState(() {
-                        _student = value.first;
-                        _error = null;
-                      });
-                    },
-                  ),
-                  const SizedBox(height: 18),
-                  TextFormField(
-                    controller: _name,
-                    textInputAction: TextInputAction.next,
-                    decoration: InputDecoration(
-                      labelText: L10n.t('full_name', language),
-                      prefixIcon: const Icon(Icons.person_outline_rounded),
-                    ),
-                    validator: (value) => value == null || value.trim().isEmpty
-                        ? 'Enter your full name'
-                        : null,
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _id,
-                    textInputAction: TextInputAction.next,
-                    decoration: InputDecoration(
-                      labelText: _student
-                          ? L10n.t('student_id', language)
-                          : L10n.t('teacher_id', language),
-                      prefixIcon: const Icon(Icons.badge_outlined),
-                    ),
-                    validator: (value) => value == null || value.trim().isEmpty
-                        ? 'Enter your ID'
-                        : null,
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: _departmentId,
-                    decoration: InputDecoration(
-                      labelText: L10n.t('department', language),
-                      prefixIcon: const Icon(Icons.account_tree_outlined),
-                    ),
-                    items: options.departments
-                        .map(
-                          (department) => DropdownMenuItem(
-                            value: department.id,
-                            child: Text(department.code),
+            padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Form(
+                      key: _formKey,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Join ${L10n.t('app_title', language)}',
+                            style: Theme.of(context).textTheme.titleLarge
+                                ?.copyWith(fontWeight: FontWeight.w800),
                           ),
-                        )
-                        .toList(),
-                    onChanged: (value) => setState(() => _departmentId = value),
-                    validator: (value) =>
-                        value == null ? 'Select a department' : null,
-                  ),
-                  if (_student) ...[
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<String>(
-                      initialValue: _semesterId,
-                      decoration: InputDecoration(
-                        labelText: L10n.t('semester', language),
-                        prefixIcon: const Icon(Icons.layers_outlined),
-                      ),
-                      items: options.semesters
-                          .map(
-                            (semester) => DropdownMenuItem(
-                              value: semester.id,
-                              child: Text(semester.name),
+                          const SizedBox(height: 4),
+                          const Text(
+                            'Select your university role to register',
+                            style: TextStyle(color: AppColors.muted, fontSize: 12),
+                          ),
+                          const SizedBox(height: 16),
+                          SegmentedButton<bool>(
+                            segments: [
+                              ButtonSegment(
+                                value: true,
+                                label: Text(L10n.t('student', language)),
+                                icon: const Icon(Icons.school_outlined),
+                              ),
+                              ButtonSegment(
+                                value: false,
+                                label: Text(L10n.t('teacher', language)),
+                                icon: const Icon(Icons.co_present_outlined),
+                              ),
+                            ],
+                            selected: {_student},
+                            onSelectionChanged: (value) {
+                              setState(() {
+                                _student = value.first;
+                                _error = null;
+                              });
+                            },
+                          ),
+                          const SizedBox(height: 18),
+                          TextFormField(
+                            controller: _name,
+                            textInputAction: TextInputAction.next,
+                            decoration: InputDecoration(
+                              labelText: L10n.t('full_name', language),
+                              prefixIcon: const Icon(Icons.person_outline_rounded),
                             ),
-                          )
-                          .toList(),
-                      onChanged: (value) => setState(() => _semesterId = value),
-                      validator: (value) =>
-                          value == null ? 'Select a semester' : null,
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _session,
-                      textInputAction: TextInputAction.next,
-                      decoration: InputDecoration(
-                        labelText: L10n.t('session_label', language),
-                        prefixIcon: const Icon(Icons.groups_outlined),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _email,
-                    keyboardType: TextInputType.emailAddress,
-                    textInputAction: TextInputAction.next,
-                    decoration: InputDecoration(
-                      labelText: _student
-                          ? '${L10n.t('email', language)} (optional)'
-                          : L10n.t('email', language),
-                      prefixIcon: const Icon(Icons.mail_outline_rounded),
-                    ),
-                    validator: (value) {
-                      if (!_student &&
-                          (value == null || value.trim().isEmpty)) {
-                        return 'Teacher accounts require an email';
-                      }
-                      if (value != null &&
-                          value.isNotEmpty &&
-                          !value.contains('@')) {
-                        return 'Enter a valid email';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _password,
-                    obscureText: _obscure,
-                    textInputAction: TextInputAction.next,
-                    decoration: InputDecoration(
-                      labelText: L10n.t('password', language),
-                      prefixIcon: const Icon(Icons.lock_outline_rounded),
-                      suffixIcon: IconButton(
-                        onPressed: () => setState(() => _obscure = !_obscure),
-                        icon: Icon(
-                          _obscure
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined,
-                        ),
-                      ),
-                    ),
-                    validator: (value) => value == null || value.length < 6
-                        ? 'Use at least 6 characters'
-                        : null,
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _confirm,
-                    obscureText: _obscure,
-                    decoration: InputDecoration(
-                      labelText: L10n.t('confirm_password', language),
-                      prefixIcon: const Icon(Icons.lock_outline_rounded),
-                    ),
-                    validator: (value) => value != _password.text
-                        ? 'Passwords do not match'
-                        : null,
-                  ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 14),
-                    InfoBanner(
-                      message: _error!,
-                      icon: Icons.error_outline_rounded,
-                      color: Colors.red,
-                    ),
-                  ],
-                  const SizedBox(height: 20),
-                  FilledButton(
-                    onPressed: _submitting ? null : () => _submit(options),
-                    child: _submitting
-                        ? const SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.5,
-                              color: Colors.white,
+                            validator: (value) =>
+                                value == null || value.trim().isEmpty
+                                ? 'Enter your full name'
+                                : null,
+                          ),
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: _id,
+                            textInputAction: TextInputAction.next,
+                            decoration: InputDecoration(
+                              labelText: _student
+                                  ? L10n.t('student_id', language)
+                                  : L10n.t('teacher_id', language),
+                              prefixIcon: const Icon(Icons.badge_outlined),
                             ),
-                          )
-                        : Text(L10n.t('register', language)),
+                            validator: (value) =>
+                                value == null || value.trim().isEmpty
+                                ? 'Enter your ID'
+                                : null,
+                          ),
+                          const SizedBox(height: 12),
+                          DropdownButtonFormField<String>(
+                            initialValue: _departmentId,
+                            decoration: InputDecoration(
+                              labelText: L10n.t('department', language),
+                              prefixIcon: const Icon(Icons.account_tree_outlined),
+                            ),
+                            items: options.departments
+                                .map(
+                                  (department) => DropdownMenuItem(
+                                    value: department.id,
+                                    child: Text(department.code),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (value) =>
+                                setState(() => _departmentId = value),
+                            validator: (value) =>
+                                value == null ? 'Select a department' : null,
+                          ),
+                          if (_student) ...[
+                            const SizedBox(height: 12),
+                            DropdownButtonFormField<String>(
+                              initialValue: _semesterId,
+                              decoration: InputDecoration(
+                                labelText: L10n.t('semester', language),
+                                prefixIcon: const Icon(Icons.layers_outlined),
+                              ),
+                              items: options.semesters
+                                  .map(
+                                    (semester) => DropdownMenuItem(
+                                      value: semester.id,
+                                      child: Text(semester.name),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (value) =>
+                                  setState(() => _semesterId = value),
+                              validator: (value) =>
+                                  value == null ? 'Select a semester' : null,
+                            ),
+                            const SizedBox(height: 12),
+                            TextFormField(
+                              controller: _session,
+                              textInputAction: TextInputAction.next,
+                              decoration: InputDecoration(
+                                labelText: L10n.t('session_label', language),
+                                prefixIcon: const Icon(Icons.groups_outlined),
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: _email,
+                            keyboardType: TextInputType.emailAddress,
+                            textInputAction: TextInputAction.next,
+                            decoration: InputDecoration(
+                              labelText: _student
+                                  ? '${L10n.t('email', language)} (optional)'
+                                  : L10n.t('email', language),
+                              prefixIcon: const Icon(Icons.mail_outline_rounded),
+                            ),
+                            validator: (value) {
+                              if (!_student &&
+                                  (value == null || value.trim().isEmpty)) {
+                                return 'Teacher accounts require an email';
+                              }
+                              if (value != null &&
+                                  value.isNotEmpty &&
+                                  !value.contains('@')) {
+                                return 'Enter a valid email';
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: _password,
+                            obscureText: _obscure,
+                            textInputAction: TextInputAction.next,
+                            decoration: InputDecoration(
+                              labelText: L10n.t('password', language),
+                              prefixIcon: const Icon(Icons.lock_outline_rounded),
+                              suffixIcon: IconButton(
+                                onPressed: () =>
+                                    setState(() => _obscure = !_obscure),
+                                icon: Icon(
+                                  _obscure
+                                      ? Icons.visibility_outlined
+                                      : Icons.visibility_off_outlined,
+                                ),
+                              ),
+                            ),
+                            validator: (value) =>
+                                value == null || value.length < 6
+                                ? 'Use at least 6 characters'
+                                : null,
+                          ),
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: _confirm,
+                            obscureText: _obscure,
+                            decoration: InputDecoration(
+                              labelText: L10n.t('confirm_password', language),
+                              prefixIcon: const Icon(Icons.lock_outline_rounded),
+                            ),
+                            validator: (value) => value != _password.text
+                                ? 'Passwords do not match'
+                                : null,
+                          ),
+                          if (_error != null) ...[
+                            const SizedBox(height: 14),
+                            InfoBanner(
+                              message: _error!,
+                              icon: Icons.error_outline_rounded,
+                              color: AppColors.absent,
+                            ),
+                          ],
+                          const SizedBox(height: 20),
+                          FilledButton(
+                            onPressed: _submitting ? null : () => _submit(options),
+                            child: _submitting
+                                ? const SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.5,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : Text(L10n.t('register', language)),
+                          ),
+                          const SizedBox(height: 12),
+                          const Text(
+                            'Students with pre-approved IDs are activated automatically. '
+                            'All other requests require Admin approval.',
+                            style: TextStyle(color: AppColors.muted, fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'Students with an ID uploaded by an admin are activated immediately. '
-                    'Everyone else needs admin approval.',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
+                ),
               ),
             ),
           );

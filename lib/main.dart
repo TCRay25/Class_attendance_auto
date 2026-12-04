@@ -53,7 +53,7 @@ class SmartAttendanceApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'GSTU Smart Attendance',
+      title: AppConfig.appName,
       theme: AppTheme.light,
       home: const SplashScreen(),
     );

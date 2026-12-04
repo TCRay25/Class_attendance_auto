@@ -235,7 +235,7 @@ class _AdminImportScreenState extends State<AdminImportScreen> {
                         InfoBanner(
                           message: _parseErrors.take(3).join('\n'),
                           icon: Icons.warning_amber_rounded,
-                          color: AppColors.late,
+                          color: AppColors.unknown,
                         ),
                       ],
                     ],

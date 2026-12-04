@@ -21,7 +21,7 @@ class LanguageToggleChip extends StatelessWidget {
       child: ActionChip(
         avatar: const Icon(
           Icons.translate_rounded,
-          size: 16,
+          size: 15,
           color: AppColors.primary,
         ),
         label: Text(
@@ -71,7 +71,7 @@ class HeroGradientCard extends StatelessWidget {
   const HeroGradientCard({
     super.key,
     required this.child,
-    this.colors = const [AppColors.primary, AppColors.primaryDark],
+    this.colors = const [AppColors.primaryDark, AppColors.primary],
     this.padding = const EdgeInsets.all(20),
   });
 
@@ -89,18 +89,354 @@ class HeroGradientCard extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
-            color: colors.first.withValues(alpha: 0.24),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
+            color: colors.first.withValues(alpha: 0.22),
+            blurRadius: 20,
+            offset: const Offset(0, 10),
           ),
         ],
       ),
       child: child,
     );
   }
+}
+
+/// Shared architectural room visualization used consistently in Admin floor plans
+/// and Teacher's selected-room live detection view.
+class RoomBlueprintCard extends StatelessWidget {
+  const RoomBlueprintCard({
+    super.key,
+    required this.roomLabel,
+    this.roomSubtitle = '',
+    this.dimensionsText = '',
+    required this.insideCount,
+    this.outsideOrUnknownCount,
+    this.isLive = false,
+    this.statusLabel = '',
+    this.lastUpdatedText = '',
+    this.aspectRatio = 1.45,
+  });
+
+  final String roomLabel;
+  final String roomSubtitle;
+  final String dimensionsText;
+  final int insideCount;
+  final int? outsideOrUnknownCount;
+  final bool isLive;
+  final String statusLabel;
+  final String lastUpdatedText;
+  final double aspectRatio;
+
+  @override
+  Widget build(BuildContext context) {
+    final borderColor = isLive ? AppColors.present : AppColors.primary;
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppColors.border),
+      ),
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: isLive
+                      ? AppColors.presentSoft
+                      : AppColors.primarySoft,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      isLive
+                          ? Icons.sensors_rounded
+                          : Icons.meeting_room_outlined,
+                      size: 14,
+                      color: borderColor,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      statusLabel.isNotEmpty
+                          ? statusLabel
+                          : (isLive ? 'Detection Active' : 'Room Preview'),
+                      style: TextStyle(
+                        color: borderColor,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Spacer(),
+              if (lastUpdatedText.isNotEmpty)
+                Text(
+                  lastUpdatedText,
+                  style: const TextStyle(color: AppColors.muted, fontSize: 11),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final height = (constraints.maxWidth / aspectRatio).clamp(
+                185.0,
+                235.0,
+              );
+              return SizedBox(
+                width: constraints.maxWidth,
+                height: height,
+                child: CustomPaint(
+                  painter: _RoomBlueprintPainter(
+                    accentColor: borderColor,
+                    isLive: isLive,
+                  ),
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            roomLabel,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: -0.5,
+                              color: AppColors.ink,
+                            ),
+                          ),
+                          if (roomSubtitle.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              roomSubtitle,
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: AppColors.muted,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 10),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isLive
+                                  ? AppColors.present
+                                  : AppColors.primaryDark,
+                              borderRadius: BorderRadius.circular(16),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: (isLive
+                                          ? AppColors.present
+                                          : AppColors.primaryDark)
+                                      .withValues(alpha: 0.25),
+                                  blurRadius: 12,
+                                  offset: const Offset(0, 6),
+                                ),
+                              ],
+                            ),
+                            child: Column(
+                              children: [
+                                Text(
+                                  '$insideCount',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 26,
+                                    height: 1.05,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                const Text(
+                                  'Registered Devices Inside',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (dimensionsText.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              dimensionsText,
+                              style: const TextStyle(
+                                color: AppColors.muted,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+          if (outsideOrUnknownCount != null) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: _BlueprintStatPill(
+                    label: 'Inside Room',
+                    value: '$insideCount',
+                    color: AppColors.present,
+                    bg: AppColors.presentSoft,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _BlueprintStatPill(
+                    label: 'Outside / Unknown',
+                    value: '$outsideOrUnknownCount',
+                    color: AppColors.unknown,
+                    bg: AppColors.unknownSoft,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _BlueprintStatPill extends StatelessWidget {
+  const _BlueprintStatPill({
+    required this.label,
+    required this.value,
+    required this.color,
+    required this.bg,
+  });
+
+  final String label;
+  final String value;
+  final Color color;
+  final Color bg;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          Text(
+            value,
+            style: TextStyle(
+              color: color,
+              fontSize: 15,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RoomBlueprintPainter extends CustomPainter {
+  const _RoomBlueprintPainter({
+    required this.accentColor,
+    required this.isLive,
+  });
+
+  final Color accentColor;
+  final bool isLive;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      const Radius.circular(18),
+    );
+    final fillPaint = Paint()..color = AppColors.surface;
+    canvas.drawRRect(rect, fillPaint);
+
+    // Subtle blueprint grid
+    final gridPaint = Paint()
+      ..color = AppColors.primaryDark.withValues(alpha: 0.06)
+      ..strokeWidth = 1;
+    const step = 20.0;
+    for (double x = step; x < size.width; x += step) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), gridPaint);
+    }
+    for (double y = step; y < size.height; y += step) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
+    }
+
+    // Room wall boundary box (inset architectural rectangle)
+    final roomRect = Rect.fromLTWH(10, 10, size.width - 20, size.height - 20);
+    final roomFill = Paint()
+      ..color = accentColor.withValues(alpha: isLive ? 0.09 : 0.05);
+    final roomWall = Paint()
+      ..color = accentColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.6;
+
+    canvas.drawRect(roomRect, roomFill);
+    canvas.drawRect(roomRect, roomWall);
+
+    // Door gap marker along bottom wall for clear floor-plan feel
+    final doorClear = Paint()
+      ..color = AppColors.surface
+      ..strokeWidth = 4;
+    final doorStart = size.width * 0.42;
+    final doorEnd = size.width * 0.58;
+    canvas.drawLine(
+      Offset(doorStart, roomRect.bottom),
+      Offset(doorEnd, roomRect.bottom),
+      doorClear,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _RoomBlueprintPainter oldDelegate) =>
+      oldDelegate.accentColor != accentColor || oldDelegate.isLive != isLive;
 }
 
 class AppMenu extends StatelessWidget {
@@ -202,14 +538,14 @@ class SectionCard extends StatelessWidget {
                           Text(
                             title!,
                             style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
+                                ?.copyWith(fontWeight: FontWeight.w800),
                           ),
                         if (subtitle != null) ...[
                           const SizedBox(height: 3),
                           Text(
                             subtitle!,
                             style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: Colors.black54),
+                                ?.copyWith(color: AppColors.muted),
                           ),
                         ],
                       ],
@@ -261,12 +597,12 @@ class PresencePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = switch (state) {
-      DevicePresenceState.detected => AppColors.present,
-      DevicePresenceState.uncertain => AppColors.late,
-      DevicePresenceState.undetected => AppColors.absent,
-      DevicePresenceState.offline => AppColors.muted,
-    };
+    final isInside = state.isInsideRoom;
+    final color = isInside
+        ? AppColors.present
+        : (state == DevicePresenceState.undetected
+              ? AppColors.absent
+              : AppColors.unknown);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
@@ -274,7 +610,7 @@ class PresencePill extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
-        L10n.presence(state),
+        isInside ? L10n.t('inside_room') : L10n.t('outside_unknown'),
         style: TextStyle(
           color: color,
           fontWeight: FontWeight.w700,
@@ -299,16 +635,26 @@ class EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 16),
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 30, horizontal: 20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
+      ),
       child: Column(
         children: [
-          Icon(icon, size: 44, color: Colors.black26),
-          const SizedBox(height: 10),
+          CircleAvatar(
+            radius: 26,
+            backgroundColor: AppColors.primarySoft,
+            child: Icon(icon, size: 28, color: AppColors.primary),
+          ),
+          const SizedBox(height: 12),
           Text(
             message,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.black54),
+            style: const TextStyle(color: AppColors.muted, fontSize: 13),
           ),
           if (action != null) ...[const SizedBox(height: 14), action!],
         ],
@@ -348,7 +694,7 @@ class ErrorView extends StatelessWidget {
             const Icon(
               Icons.error_outline_rounded,
               size: 44,
-              color: Colors.red,
+              color: AppColors.absent,
             ),
             const SizedBox(height: 12),
             Text(message, textAlign: TextAlign.center),
@@ -388,7 +734,7 @@ class InfoBanner extends StatelessWidget {
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withValues(alpha: 0.18)),
+        border: Border.all(color: color.withValues(alpha: 0.2)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -398,7 +744,11 @@ class InfoBanner extends StatelessWidget {
           Expanded(
             child: Text(
               message,
-              style: TextStyle(color: color, fontWeight: FontWeight.w600),
+              style: TextStyle(
+                color: color,
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
+              ),
             ),
           ),
           ?action,
@@ -418,11 +768,11 @@ class PersonAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     return CircleAvatar(
       radius: radius,
-      backgroundColor: AppColors.primary.withValues(alpha: 0.12),
+      backgroundColor: AppColors.primarySoft,
       child: Text(
         Fmt.initials(name),
         style: TextStyle(
-          color: AppColors.primary,
+          color: AppColors.primaryDark,
           fontWeight: FontWeight.w800,
           fontSize: radius * 0.7,
         ),

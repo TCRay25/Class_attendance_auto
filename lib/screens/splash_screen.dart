@@ -26,10 +26,10 @@ class _SplashScreenState extends State<SplashScreen>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 900),
+      duration: const Duration(milliseconds: 800),
     )..forward();
     _scale = Tween<double>(
-      begin: 0.75,
+      begin: 0.82,
       end: 1,
     ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutBack));
     _fade = CurvedAnimation(parent: _controller, curve: Curves.easeIn);
@@ -39,7 +39,7 @@ class _SplashScreenState extends State<SplashScreen>
   Future<void> _boot() async {
     setState(() => _error = null);
     try {
-      await Future<void>.delayed(const Duration(milliseconds: 900));
+      await Future<void>.delayed(const Duration(milliseconds: 700));
       if (!mounted) return;
       final app = context.read<AppState>();
       await app.initialize();
@@ -69,12 +69,12 @@ class _SplashScreenState extends State<SplashScreen>
     final language = context.watch<AppState>().language;
     return Scaffold(
       body: Container(
-        decoration: BoxDecoration(
+        decoration: const BoxDecoration(
           gradient: LinearGradient(
             colors: [
-              AppColors.primary.withValues(alpha: 0.16),
-              AppColors.surface,
-              Colors.white,
+              AppColors.adminNavyDark,
+              AppColors.primaryDark,
+              AppColors.primary,
             ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
@@ -92,16 +92,16 @@ class _SplashScreenState extends State<SplashScreen>
                     child: ScaleTransition(
                       scale: _scale,
                       child: Container(
-                        width: 132,
-                        height: 132,
+                        width: 112,
+                        height: 112,
                         decoration: BoxDecoration(
                           color: Colors.white,
-                          shape: BoxShape.circle,
+                          borderRadius: BorderRadius.circular(30),
                           boxShadow: [
                             BoxShadow(
-                              color: AppColors.primary.withValues(alpha: 0.2),
+                              color: Colors.black.withValues(alpha: 0.28),
                               blurRadius: 32,
-                              offset: const Offset(0, 12),
+                              offset: const Offset(0, 14),
                             ),
                           ],
                         ),
@@ -109,41 +109,56 @@ class _SplashScreenState extends State<SplashScreen>
                           padding: EdgeInsets.all(18),
                           child: Hero(
                             tag: 'app-logo',
-                            child: AppLogo(size: 96),
+                            child: AppLogo(size: 76),
                           ),
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 30),
+                  const SizedBox(height: 28),
                   Text(
                     L10n.t('app_title', language),
                     textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.primaryDark,
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -0.6,
+                      color: Colors.white,
                     ),
                   ),
                   const SizedBox(height: 8),
                   Text(
                     L10n.t('tagline', language),
-                    style: const TextStyle(color: Colors.black54),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.78),
+                      fontSize: 13,
+                    ),
                   ),
                   const SizedBox(height: 36),
                   if (_error == null)
                     const SizedBox(
                       width: 28,
                       height: 28,
-                      child: CircularProgressIndicator(strokeWidth: 3),
+                      child: CircularProgressIndicator(
+                        strokeWidth: 3,
+                        color: Colors.white,
+                      ),
                     )
                   else ...[
                     Text(
                       _error!,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.red),
+                      style: const TextStyle(color: Colors.white),
                     ),
                     const SizedBox(height: 16),
-                    FilledButton(onPressed: _boot, child: const Text('Retry')),
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: AppColors.primaryDark,
+                      ),
+                      onPressed: _boot,
+                      child: const Text('Retry'),
+                    ),
                   ],
                 ],
               ),

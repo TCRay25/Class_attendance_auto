@@ -21,7 +21,7 @@ class TeacherHomeScreen extends StatefulWidget {
 
 class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
   int _tabIndex = 0;
-  late Future<List<Course>> _future;
+  late Future<_TeacherDashboardData> _future;
 
   @override
   void initState() {
@@ -29,181 +29,364 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
     _future = _load();
   }
 
-  Future<List<Course>> _load() =>
-      context.read<AppState>().repository.myCourses();
+  Future<_TeacherDashboardData> _load() async {
+    final repo = context.read<AppState>().repository;
+    final courses = await repo.myCourses();
+    final rooms = await repo.rooms();
+
+    final openSessions = <String, ClassSession>{};
+    for (final course in courses) {
+      final sessions = await repo.courseSessions(course.id);
+      for (final session in sessions) {
+        if (session.isOpen) {
+          openSessions[course.id] = session;
+          break;
+        }
+      }
+    }
+
+    return _TeacherDashboardData(
+      courses: courses,
+      rooms: rooms,
+      openSessions: openSessions,
+    );
+  }
 
   Future<void> _refresh() async {
     setState(() => _future = _load());
     await _future;
   }
 
-  Future<void> _quickStartAttendance(List<Course> courses) async {
-    if (courses.isEmpty) {
-      await Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => const CreateCourseScreen()),
-      );
+  Future<void> _openCreateCourse() async {
+    final created = await Navigator.of(context).push<Course>(
+      MaterialPageRoute(builder: (_) => const CreateCourseScreen()),
+    );
+    if (created != null) {
       await _refresh();
-      return;
     }
-    if (courses.length == 1) {
-      await _startSession(courses.first);
+  }
+
+  Room? _defaultRoomFor(Course course, List<Room> rooms) {
+    if (rooms.isEmpty) return null;
+    if (course.roomId != null) {
+      for (final room in rooms) {
+        if (room.id == course.roomId) return room;
+      }
+    }
+    final normalized = course.room.trim().toLowerCase();
+    for (final room in rooms) {
+      if (room.code.toLowerCase() == normalized ||
+          room.displayLabel.toLowerCase() == normalized) {
+        return room;
+      }
+    }
+    return rooms.first;
+  }
+
+  Future<void> _startTakeAttendanceFlow(
+    _TeacherDashboardData data, {
+    Course? preselectedCourse,
+  }) async {
+    final lang = context.read<AppState>().language;
+    if (data.courses.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Create a course first before taking attendance.'),
+        ),
+      );
       return;
     }
 
-    final selected = await showModalBottomSheet<Course>(
+    Course? selectedCourse = preselectedCourse;
+    if (selectedCourse == null) {
+      selectedCourse = await _pickCourseSheet(data, lang);
+      if (selectedCourse == null || !mounted) return;
+    }
+
+    final existingOpen = data.openSessions[selectedCourse.id];
+    if (existingOpen != null) {
+      Room? openRoom;
+      for (final r in data.rooms) {
+        if (r.id == existingOpen.roomId) {
+          openRoom = r;
+          break;
+        }
+      }
+      openRoom ??= _defaultRoomFor(selectedCourse, data.rooms);
+      await _openSessionScreen(
+        course: selectedCourse,
+        initialSession: existingOpen,
+        initialRoom: openRoom,
+      );
+      return;
+    }
+
+    final selectedRoom = await _pickRoomSheet(
+      course: selectedCourse,
+      rooms: data.rooms,
+      language: lang,
+    );
+    if (selectedRoom == null || !mounted) return;
+
+    await _openSessionScreen(course: selectedCourse, initialRoom: selectedRoom);
+  }
+
+  Future<Course?> _pickCourseSheet(
+    _TeacherDashboardData data,
+    AppLanguage language,
+  ) {
+    return showModalBottomSheet<Course>(
       context: context,
-      showDragHandle: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 4, 18, 20),
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                L10n.t(
-                  'quick_start_attendance',
-                  context.read<AppState>().language,
-                ),
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
+              Row(
+                children: [
+                  const Icon(Icons.menu_book_rounded, color: AppColors.primary),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Select Course for ${L10n.t('take_attendance', language)}',
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 6),
               const Text(
-                'Select a course to start room-based indoor attendance',
+                'Step 1 of 2 · Choose which class roster to verify.',
                 style: TextStyle(color: AppColors.muted, fontSize: 13),
               ),
               const SizedBox(height: 14),
-              ...courses.map(
-                (course) => Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Card(
-                    child: ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: AppColors.primarySoft,
-                        child: const Icon(
-                          Icons.meeting_room_outlined,
-                          color: AppColors.primary,
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 360),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: data.courses.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  itemBuilder: (context, idx) {
+                    final course = data.courses[idx];
+                    final isLive = data.openSessions.containsKey(course.id);
+                    return Material(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(16),
+                      child: ListTile(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          side: BorderSide(
+                            color: isLive
+                                ? AppColors.present
+                                : AppColors.border,
+                          ),
                         ),
+                        leading: CircleAvatar(
+                          backgroundColor: isLive
+                              ? AppColors.presentSoft
+                              : AppColors.primarySoft,
+                          child: Icon(
+                            isLive
+                                ? Icons.sensors_rounded
+                                : Icons.class_outlined,
+                            color: isLive
+                                ? AppColors.present
+                                : AppColors.primary,
+                          ),
+                        ),
+                        title: Text(
+                          '${course.code} · ${course.title}',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(
+                          '${course.studentCount} ${L10n.t('students', language)} · ${course.room}',
+                        ),
+                        trailing: Icon(
+                          Icons.chevron_right_rounded,
+                          color: isLive ? AppColors.present : AppColors.muted,
+                        ),
+                        onTap: () => Navigator.of(context).pop(course),
                       ),
-                      title: Text(
-                        '${course.code} · ${course.title}',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      subtitle: Text(
-                        '${course.semesterName} · Room ${course.room}',
-                      ),
-                      trailing: const Icon(Icons.play_arrow_rounded),
-                      onTap: () => Navigator.pop(context, course),
-                    ),
-                  ),
+                    );
+                  },
                 ),
               ),
             ],
           ),
-        ),
-      ),
+        );
+      },
     );
-    if (selected != null && mounted) {
-      await _startSession(selected);
-    }
   }
 
-  Future<void> _startSession(Course course) async {
-    final app = context.read<AppState>();
-    List<Room> availableRooms = const [];
-    try {
-      availableRooms = await app.repository.rooms();
-    } catch (_) {}
-    if (!mounted) return;
-
-    String? selectedRoomId = course.roomId;
-    if (selectedRoomId == null && availableRooms.isNotEmpty) {
-      final byCode = availableRooms.cast<Room?>().firstWhere(
-        (r) => r?.code.toLowerCase() == course.room.toLowerCase(),
-        orElse: () => availableRooms.first,
-      );
-      selectedRoomId = byCode?.id;
-    }
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setInner) => AlertDialog(
-          title: Text('Start ${course.code}?'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Select the classroom for indoor location detection. '
-                'Any previous open session for this course will be closed.',
-              ),
-              if (availableRooms.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                DropdownButtonFormField<String>(
-                  initialValue: selectedRoomId,
-                  decoration: const InputDecoration(
-                    labelText: 'Classroom',
-                    prefixIcon: Icon(Icons.meeting_room_outlined),
-                  ),
-                  items: availableRooms
-                      .map(
-                        (r) => DropdownMenuItem(
-                          value: r.id,
-                          child: Text('Room ${r.code} · ${r.name}'),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (v) => setInner(() => selectedRoomId = v),
-                ),
-              ],
-            ],
+  Future<Room?> _pickRoomSheet({
+    required Course course,
+    required List<Room> rooms,
+    required AppLanguage language,
+  }) async {
+    if (rooms.isEmpty) {
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('No classrooms configured'),
+          content: const Text(
+            'Ask an Admin to add buildings, floors, and rooms (with room numbers such as Room 301) before running room-based attendance.',
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Start'),
+              onPressed: () => Navigator.pop(context),
+              child: const Text('OK'),
             ),
           ],
         ),
+      );
+      return null;
+    }
+
+    final defaultRoom = _defaultRoomFor(course, rooms);
+    return showModalBottomSheet<Room>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(
+                    Icons.meeting_room_outlined,
+                    color: AppColors.primary,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Select Classroom (${course.code})',
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Step 2 of 2 · Only registered student devices detected inside the selected room boundary will be counted.',
+                style: TextStyle(color: AppColors.muted, fontSize: 13),
+              ),
+              const SizedBox(height: 14),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 380),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: rooms.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  itemBuilder: (context, idx) {
+                    final room = rooms[idx];
+                    final isSuggested = defaultRoom?.id == room.id;
+                    return Material(
+                      color: isSuggested
+                          ? AppColors.primarySoft
+                          : AppColors.surface,
+                      borderRadius: BorderRadius.circular(16),
+                      child: ListTile(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          side: BorderSide(
+                            color: isSuggested
+                                ? AppColors.primary
+                                : AppColors.border,
+                            width: isSuggested ? 1.5 : 1,
+                          ),
+                        ),
+                        leading: CircleAvatar(
+                          backgroundColor: isSuggested
+                              ? AppColors.primary
+                              : Colors.white,
+                          child: Icon(
+                            Icons.meeting_room_rounded,
+                            color: isSuggested
+                                ? Colors.white
+                                : AppColors.primary,
+                            size: 20,
+                          ),
+                        ),
+                        title: Row(
+                          children: [
+                            Text(
+                              room.displayLabel,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            if (isSuggested) ...[
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primary,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: const Text(
+                                  'Assigned',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        subtitle: Text(
+                          '${room.name} · ${room.buildingName} ${room.floorName}\n${room.widthM.toStringAsFixed(1)}m × ${room.lengthM.toStringAsFixed(1)}m · Height ${room.heightM.toStringAsFixed(1)}m',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        isThreeLine: true,
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => Navigator.of(context).pop(room),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _openSessionScreen({
+    required Course course,
+    ClassSession? initialSession,
+    Room? initialRoom,
+  }) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => TeacherSessionScreen(
+          course: course,
+          initialSession: initialSession,
+          initialRoom: initialRoom,
+        ),
       ),
     );
-    if (confirmed != true) return;
-    try {
-      final session = await app.repository.startSession(
-        course.id,
-        roomId: selectedRoomId,
-      );
-      final selectedRoom = selectedRoomId == null
-          ? null
-          : availableRooms.cast<Room?>().firstWhere(
-              (r) => r?.id == selectedRoomId,
-              orElse: () => null,
-            );
-      if (!mounted) return;
-      await Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => TeacherSessionScreen(
-            course: course,
-            initialSession: session,
-            room: selectedRoom,
-          ),
-        ),
-      );
-      await _refresh();
-    } catch (error) {
-      if (mounted) await showError(context, error);
-    }
+    await _refresh();
   }
 
   @override
@@ -214,7 +397,7 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
 
     final titles = [
       L10n.t('teacher_panel', language),
-      L10n.t('reports', language),
+      L10n.t('sheets', language),
       L10n.t('profile', language),
     ];
 
@@ -227,23 +410,11 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
             ProfileIconButton(onTap: () => setState(() => _tabIndex = 2)),
         ],
       ),
-      floatingActionButton: _tabIndex == 0
-          ? FloatingActionButton.extended(
-              onPressed: () async {
-                await Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const CreateCourseScreen()),
-                );
-                await _refresh();
-              },
-              icon: const Icon(Icons.add_rounded),
-              label: Text(L10n.t('create_course', language)),
-            )
-          : null,
       body: _tabIndex == 2
           ? const ProfileBody()
           : RefreshIndicator(
               onRefresh: _refresh,
-              child: FutureBuilder<List<Course>>(
+              child: FutureBuilder<_TeacherDashboardData>(
                 future: _future,
                 builder: (context, snapshot) {
                   if (snapshot.connectionState == ConnectionState.waiting &&
@@ -256,12 +427,11 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
                       onRetry: _refresh,
                     );
                   }
-                  final courses = snapshot.data ?? const [];
-
+                  final data = snapshot.data!;
                   if (_tabIndex == 1) {
-                    return _buildSheetsTab(courses, language);
+                    return _buildSheetsTab(data, language);
                   }
-                  return _buildHomeTab(user, courses, language);
+                  return _buildHomeTab(user, data, language);
                 },
               ),
             ),
@@ -270,9 +440,9 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
         onDestinationSelected: (idx) => setState(() => _tabIndex = idx),
         destinations: [
           NavigationDestination(
-            icon: const Icon(Icons.dashboard_outlined),
-            selectedIcon: const Icon(Icons.dashboard_rounded),
-            label: L10n.t('dashboard', language),
+            icon: const Icon(Icons.space_dashboard_outlined),
+            selectedIcon: const Icon(Icons.space_dashboard_rounded),
+            label: L10n.t('overview', language),
           ),
           NavigationDestination(
             icon: const Icon(Icons.table_chart_outlined),
@@ -291,136 +461,370 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
 
   Widget _buildHomeTab(
     AppUser? user,
-    List<Course> courses,
+    _TeacherDashboardData data,
     AppLanguage language,
   ) {
+    final totalStudents = data.courses.fold<int>(
+      0,
+      (sum, c) => sum + c.studentCount,
+    );
+
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 100),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
       children: [
         HeroGradientCard(
+          colors: const [AppColors.primaryDark, AppColors.primary],
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  CircleAvatar(
-                    radius: 24,
-                    backgroundColor: Colors.white.withValues(alpha: 0.18),
-                    child: Text(
-                      Fmt.initials(user?.fullName ?? 'T'),
-                      style: const TextStyle(
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: const Text(
+                      'Smart Attend · Faculty',
+                      style: TextStyle(
                         color: Colors.white,
-                        fontWeight: FontWeight.w800,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const Spacer(),
+                  if (data.openSessions.isNotEmpty)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.present,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '${data.openSessions.length} LIVE',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                user?.fullName ?? 'Instructor',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.4,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                [
+                  if (user?.identifier.isNotEmpty == true) user!.identifier,
+                  if (user?.departmentName.isNotEmpty == true)
+                    user!.departmentName,
+                ].join(' · '),
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.8),
+                  fontSize: 13,
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          user?.fullName ?? 'Teacher',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 17,
-                            fontWeight: FontWeight.w800,
-                          ),
+                    flex: 3,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: AppColors.primaryDark,
+                        minimumSize: const Size.fromHeight(46),
+                      ),
+                      onPressed: () => _startTakeAttendanceFlow(data),
+                      icon: const Icon(Icons.sensors_rounded, size: 19),
+                      label: Text(L10n.t('take_attendance', language)),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.4),
                         ),
-                        Text(
-                          '${user?.teacherId ?? ''} · ${user?.departmentName ?? ''}',
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.8),
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
+                        minimumSize: const Size.fromHeight(46),
+                      ),
+                      onPressed: _openCreateCourse,
+                      icon: const Icon(Icons.add_rounded, size: 19),
+                      label: Text(
+                        L10n.t('create_course', language),
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: AppColors.primaryDark,
-                  minimumSize: const Size.fromHeight(48),
-                ),
-                onPressed: () => _quickStartAttendance(courses),
-                icon: const Icon(Icons.my_location_rounded),
-                label: Text(
-                  courses.isEmpty
-                      ? L10n.t('create_course', language)
-                      : L10n.t('quick_start_attendance', language),
-                ),
-              ),
             ],
           ),
+        ),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            Expanded(
+              child: _MetricTile(
+                value: '${data.courses.length}',
+                label: 'Courses',
+                color: AppColors.primary,
+                icon: Icons.menu_book_rounded,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _MetricTile(
+                value: '$totalStudents',
+                label: 'Enrollments',
+                color: AppColors.present,
+                icon: Icons.groups_outlined,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _MetricTile(
+                value: '${data.rooms.length}',
+                label: 'Rooms',
+                color: AppColors.adminNavy,
+                icon: Icons.meeting_room_outlined,
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 20),
         Row(
           children: [
-            Text(
-              L10n.t('my_courses', language),
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w800,
+            Expanded(
+              child: Text(
+                L10n.t('my_courses', language),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
               ),
             ),
-            const Spacer(),
-            Text(
-              '${courses.length} course(s)',
-              style: const TextStyle(color: AppColors.muted, fontSize: 12),
+            TextButton.icon(
+              onPressed: _openCreateCourse,
+              icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
+              label: Text(L10n.t('create_course', language)),
             ),
           ],
         ),
-        const SizedBox(height: 10),
-        if (courses.isEmpty)
+        const SizedBox(height: 8),
+        if (data.courses.isEmpty)
           EmptyState(
-            icon: Icons.menu_book_outlined,
-            message: 'No courses yet. Create one to start attendance.',
-            action: FilledButton.tonal(
-              onPressed: () async {
-                await Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const CreateCourseScreen()),
-                );
-                await _refresh();
-              },
-              child: Text(L10n.t('create_course', language)),
+            icon: Icons.class_outlined,
+            message: 'No courses yet. Create your first course to begin.',
+            action: FilledButton.icon(
+              onPressed: _openCreateCourse,
+              icon: const Icon(Icons.add_rounded),
+              label: Text(L10n.t('create_course', language)),
             ),
           )
         else
-          ...courses.map(
-            (course) => Padding(
+          ...data.courses.map((course) {
+            final open = data.openSessions[course.id];
+            return Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: _TeacherCourseCard(
-                course: course,
-                language: language,
-                onStart: () => _startSession(course),
-                onSheet: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => AttendanceSheetScreen(course: course),
-                    ),
-                  );
-                },
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.primarySoft,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              course.code,
+                              style: const TextStyle(
+                                color: AppColors.primary,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.surface,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              course.room,
+                              style: const TextStyle(
+                                color: AppColors.ink,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
+                          const Spacer(),
+                          if (open != null)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.presentSoft,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                'LIVE · ${open.presentCount}/${course.studentCount}',
+                                style: const TextStyle(
+                                  color: AppColors.present,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        course.title,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        [
+                          if (course.departmentName.isNotEmpty)
+                            course.departmentName,
+                          if (course.semesterName.isNotEmpty)
+                            course.semesterName,
+                          if (course.termName.isNotEmpty) course.termName,
+                          Fmt.count(
+                            course.studentCount,
+                            L10n.t('students', language),
+                          ),
+                        ].join(' · '),
+                        style: const TextStyle(
+                          color: AppColors.muted,
+                          fontSize: 12,
+                        ),
+                      ),
+                      if (course.schedule.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          course.schedule,
+                          style: const TextStyle(
+                            color: AppColors.muted,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Expanded(
+                            flex: 3,
+                            child: FilledButton.icon(
+                              onPressed: () => _startTakeAttendanceFlow(
+                                data,
+                                preselectedCourse: course,
+                              ),
+                              icon: Icon(
+                                open != null
+                                    ? Icons.sensors_rounded
+                                    : Icons.play_arrow_rounded,
+                                size: 18,
+                              ),
+                              label: Text(
+                                open != null
+                                    ? 'Open Live Room'
+                                    : L10n.t('take_attendance', language),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            flex: 2,
+                            child: OutlinedButton.icon(
+                              onPressed: () async {
+                                await Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        AttendanceSheetScreen(course: course),
+                                  ),
+                                );
+                                await _refresh();
+                              },
+                              icon: const Icon(
+                                Icons.table_chart_outlined,
+                                size: 18,
+                              ),
+                              label: Text(
+                                L10n.t('sheets', language),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ),
-          ),
+            );
+          }),
       ],
     );
   }
 
-  Widget _buildSheetsTab(List<Course> courses, AppLanguage language) {
-    if (courses.isEmpty) {
-      return const EmptyState(
-        icon: Icons.table_chart_outlined,
-        message: 'Create a course first to view attendance sheets.',
-      );
-    }
+  Widget _buildSheetsTab(_TeacherDashboardData data, AppLanguage language) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
-      children: courses
-          .map(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+      children: [
+        const InfoBanner(
+          message:
+              'Attendance records use two statuses (Present / Absent). Score = (Present ÷ Total Sessions) × 100%.',
+          icon: Icons.analytics_outlined,
+        ),
+        const SizedBox(height: 12),
+        if (data.courses.isEmpty)
+          EmptyState(
+            icon: Icons.table_chart_outlined,
+            message: L10n.t('no_data', language),
+          )
+        else
+          ...data.courses.map(
             (course) => Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: Card(
@@ -432,7 +836,7 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
                   leading: CircleAvatar(
                     backgroundColor: AppColors.primarySoft,
                     child: const Icon(
-                      Icons.table_chart_outlined,
+                      Icons.description_outlined,
                       color: AppColors.primary,
                     ),
                   ),
@@ -441,131 +845,75 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                   subtitle: Text(
-                    '${course.termName} · ${course.studentCount} ${L10n.t('students', language)}',
+                    '${course.semesterName} · ${course.termName} · ${course.studentCount} students',
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => AttendanceSheetScreen(course: course),
-                      ),
-                    );
-                  },
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => AttendanceSheetScreen(course: course),
+                    ),
+                  ),
                 ),
               ),
             ),
-          )
-          .toList(),
+          ),
+      ],
     );
   }
 }
 
-class _TeacherCourseCard extends StatelessWidget {
-  const _TeacherCourseCard({
-    required this.course,
-    required this.language,
-    required this.onStart,
-    required this.onSheet,
+class _TeacherDashboardData {
+  const _TeacherDashboardData({
+    required this.courses,
+    required this.rooms,
+    required this.openSessions,
   });
 
-  final Course course;
-  final AppLanguage language;
-  final VoidCallback onStart;
-  final VoidCallback onSheet;
+  final List<Course> courses;
+  final List<Room> rooms;
+  final Map<String, ClassSession> openSessions;
+}
+
+class _MetricTile extends StatelessWidget {
+  const _MetricTile({
+    required this.value,
+    required this.label,
+    required this.color,
+    required this.icon,
+  });
+
+  final String value;
+  final String label;
+  final Color color;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) {
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.primarySoft,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    course.code,
-                    style: const TextStyle(
-                      color: AppColors.primary,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  course.termName,
-                  style: const TextStyle(color: AppColors.muted, fontSize: 12),
-                ),
-                const Spacer(),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.05),
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                  child: Text(
-                    '${course.studentCount} ${L10n.t('students', language)}',
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
+            Icon(icon, color: color, size: 18),
+            const SizedBox(height: 8),
             Text(
-              course.title,
-              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+              value,
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w900,
+                color: color,
+                height: 1.05,
+              ),
             ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                const Icon(
-                  Icons.schedule_rounded,
-                  size: 15,
-                  color: AppColors.muted,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    '${course.schedule} · Room ${course.room} · ${course.semesterName}',
-                    style: const TextStyle(color: AppColors.muted, fontSize: 12),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: FilledButton.icon(
-                    onPressed: onStart,
-                    icon: const Icon(Icons.my_location_rounded, size: 18),
-                    label: Text(L10n.t('start_session', language)),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  flex: 2,
-                  child: OutlinedButton.icon(
-                    onPressed: onSheet,
-                    icon: const Icon(Icons.table_chart_outlined, size: 18),
-                    label: Text(L10n.t('sheets', language)),
-                  ),
-                ),
-              ],
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: const TextStyle(
+                color: AppColors.muted,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ],
         ),

@@ -244,7 +244,8 @@ class AppState extends ChangeNotifier {
           signature: signature,
         );
         return const PresentResult(
-          status: AttendanceStatus.partial,
+          status: AttendanceStatus.absent,
+          presenceState: DevicePresenceState.offline,
           message: 'Saved offline. It will sync automatically.',
           queued: true,
         );
@@ -259,7 +260,8 @@ class AppState extends ChangeNotifier {
         signature: signature,
       );
       return const PresentResult(
-        status: AttendanceStatus.partial,
+        status: AttendanceStatus.absent,
+        presenceState: DevicePresenceState.offline,
         message: 'Saved offline. It will sync automatically.',
         queued: true,
       );

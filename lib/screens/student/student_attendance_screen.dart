@@ -108,14 +108,14 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceAround,
                         children: [
                           _Count(
+                            value: summary.totalSessions,
+                            label: 'Total',
+                            color: AppColors.primary,
+                          ),
+                          _Count(
                             value: summary.presentCount,
                             label: L10n.t('present', language),
                             color: AppColors.present,
-                          ),
-                          _Count(
-                            value: summary.lateCount,
-                            label: L10n.t('late', language),
-                            color: AppColors.late,
                           ),
                           _Count(
                             value: summary.absentCount,
@@ -123,6 +123,16 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
                             color: AppColors.absent,
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Score = (Present ÷ Total Sessions) × 100% · Target ≥ ${summary.threshold}%',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: AppColors.muted,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ],
                   ),

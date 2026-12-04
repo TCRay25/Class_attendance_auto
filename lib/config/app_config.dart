@@ -1,15 +1,16 @@
 class AppConfig {
+  static const String appName = 'Smart Attend';
   static const String supabaseUrl = String.fromEnvironment('SUPABASE_URL');
   static const String supabaseAnonKey = String.fromEnvironment(
     'SUPABASE_ANON_KEY',
   );
   static const String institutionName = String.fromEnvironment(
     'INSTITUTION_NAME',
-    defaultValue: 'Gopalganj Science and Technology University',
+    defaultValue: 'Smart Attend University',
   );
   static const String institutionShortName = String.fromEnvironment(
     'INSTITUTION_SHORT_NAME',
-    defaultValue: 'GSTU',
+    defaultValue: 'Smart Attend',
   );
   static const String timezone = String.fromEnvironment(
     'INSTITUTION_TIMEZONE',
@@ -25,7 +26,6 @@ class AppConfig {
   );
 
   static const int offlineGraceSeconds = 300;
-  static const int lateAfterMinutes = 10;
   static const int attendanceThreshold = 75;
   static const int maxSessionHours = 3;
   static const double defaultMinConfidenceScore = 0.65;

@@ -1,5 +1,5 @@
 name: gstu_attendence
-description: "GSTU Smart Attendance: Room-based indoor attendance with Supabase."
+description: "Smart Attend — Room-based indoor attendance platform."
 publish_to: 'none'
 
 version: 1.0.0+1
@@ -34,6 +34,8 @@ dependencies:
   url_launcher: ^6.3.3
   app_attest: ^0.2.2
   flutter_svg: ^2.5.1
+  google_maps_flutter: ^2.12.1
+  http: ^1.3.0
 
 dev_dependencies:
   flutter_test:

@@ -25,6 +25,42 @@ class IndoorEvaluationResult {
 }
 
 class IndoorLocator {
+  /// Validates that [candidate] fits inside [floor] and does not overlap
+  /// any other room in [existingRooms]. Returns null if valid, or a descriptive error.
+  static String? validateRoomPlacement({
+    required Floor floor,
+    required Room candidate,
+    required List<Room> existingRooms,
+  }) {
+    if (candidate.widthM <= 0 ||
+        candidate.lengthM <= 0 ||
+        candidate.heightM <= 0) {
+      return 'Room width, length, and height must all be positive.';
+    }
+    if (candidate.originXM < 0 ||
+        candidate.originYM < 0 ||
+        candidate.originXM + candidate.widthM > floor.widthM + 0.01 ||
+        candidate.originYM + candidate.lengthM > floor.lengthM + 0.01) {
+      return 'Room ${candidate.code} exceeds floor dimensions '
+          '(${floor.widthM.toStringAsFixed(0)}m × ${floor.lengthM.toStringAsFixed(0)}m).';
+    }
+    for (final other in existingRooms) {
+      if (other.id == candidate.id || other.floorId != candidate.floorId) {
+        continue;
+      }
+      final overlapsX =
+          candidate.originXM < (other.originXM + other.widthM - 0.05) &&
+          (candidate.originXM + candidate.widthM) > (other.originXM + 0.05);
+      final overlapsY =
+          candidate.originYM < (other.originYM + other.lengthM - 0.05) &&
+          (candidate.originYM + candidate.lengthM) > (other.originYM + 0.05);
+      if (overlapsX && overlapsY) {
+        return 'Room ${candidate.code} overlaps with ${other.displayLabel}.';
+      }
+    }
+    return null;
+  }
+
   static double haversineMeters(
     double lat1,
     double lon1,

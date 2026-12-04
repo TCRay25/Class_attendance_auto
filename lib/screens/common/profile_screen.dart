@@ -40,8 +40,8 @@ class ProfileBody extends StatelessWidget {
     }
 
     final heroColors = user.isAdmin
-        ? const [AppColors.adminNavy, AppColors.adminNavyDark]
-        : const [AppColors.primary, AppColors.primaryDark];
+        ? const [AppColors.adminNavyDark, AppColors.adminNavy]
+        : const [AppColors.primaryDark, AppColors.primary];
 
     final content = ListView(
       padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
@@ -51,8 +51,8 @@ class ProfileBody extends StatelessWidget {
           child: Column(
             children: [
               CircleAvatar(
-                radius: 38,
-                backgroundColor: Colors.white.withValues(alpha: 0.18),
+                radius: 36,
+                backgroundColor: Colors.white.withValues(alpha: 0.16),
                 child: Text(
                   _initials(user.fullName),
                   style: const TextStyle(
@@ -69,7 +69,7 @@ class ProfileBody extends StatelessWidget {
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 20,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w900,
                 ),
               ),
               if (user.fullNameBn.isNotEmpty) ...[
@@ -90,7 +90,7 @@ class ProfileBody extends StatelessWidget {
                   fontSize: 13,
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -110,9 +110,9 @@ class ProfileBody extends StatelessWidget {
                       L10n.role(user.role).toUpperCase(),
                       style: const TextStyle(
                         color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12,
-                        letterSpacing: 0.8,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 11,
+                        letterSpacing: 0.9,
                       ),
                     ),
                   ),
@@ -124,7 +124,7 @@ class ProfileBody extends StatelessWidget {
                           ? AppColors.adminNavyDark
                           : AppColors.primaryDark,
                       minimumSize: const Size(0, 34),
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
                     ),
                     onPressed: () => _openEditProfile(context, user),
                     icon: const Icon(Icons.edit_outlined, size: 16),
@@ -192,10 +192,10 @@ class ProfileBody extends StatelessWidget {
                 ),
               ],
               if (user.isAdmin)
-                _ProfileRow(
+                const _ProfileRow(
                   icon: Icons.admin_panel_settings_outlined,
                   label: 'Role',
-                  value: 'University System Administrator',
+                  value: 'Smart Attend Administrator',
                 ),
             ],
           ),
@@ -208,14 +208,14 @@ class ProfileBody extends StatelessWidget {
               children: [
                 InfoBanner(
                   message: user.deviceStatus == DeviceStatus.approved
-                      ? 'This phone is bound to your account. Changing phones requires admin approval.'
-                      : 'Bind this phone before marking attendance.',
+                      ? 'This phone is bound to your account. Changing phones requires Admin approval.'
+                      : 'Bind this phone before verifying room attendance.',
                   icon: user.deviceStatus == DeviceStatus.approved
                       ? Icons.phonelink_lock_rounded
                       : Icons.warning_amber_rounded,
                   color: user.deviceStatus == DeviceStatus.approved
                       ? AppColors.present
-                      : AppColors.late,
+                      : AppColors.unknown,
                 ),
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
@@ -236,7 +236,7 @@ class ProfileBody extends StatelessWidget {
             const SizedBox(height: 14),
             SectionCard(
               title: L10n.t('offline_queue', language),
-              subtitle: '${app.offlineCount} check-in proof(s) waiting to sync',
+              subtitle: '${app.offlineCount} probe(s) waiting to sync',
               child: OutlinedButton.icon(
                 onPressed: () {
                   Navigator.of(context).push(
@@ -266,7 +266,7 @@ class ProfileBody extends StatelessWidget {
         const SizedBox(height: 18),
         FilledButton.tonalIcon(
           style: FilledButton.styleFrom(
-            backgroundColor: AppColors.absent.withValues(alpha: 0.1),
+            backgroundColor: AppColors.absentSoft,
             foregroundColor: AppColors.absent,
           ),
           onPressed: () async {
@@ -378,9 +378,9 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
               ),
             ),
             const SizedBox(height: 4),
-            Text(
-              'Institutional IDs and role permissions are managed by Admin.',
-              style: const TextStyle(color: AppColors.muted, fontSize: 12),
+            const Text(
+              'Institutional IDs and role assignments are managed by Admin.',
+              style: TextStyle(color: AppColors.muted, fontSize: 12),
             ),
             const SizedBox(height: 16),
             TextFormField(
@@ -429,7 +429,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
               InfoBanner(
                 message: _error!,
                 icon: Icons.error_outline_rounded,
-                color: Colors.red,
+                color: AppColors.absent,
               ),
             ],
             const SizedBox(height: 18),

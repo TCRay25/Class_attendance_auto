@@ -44,20 +44,19 @@ enum AccountStatus {
 
 enum AttendanceStatus {
   present,
-  late,
-  absent,
-  partial;
+  absent;
 
   static AttendanceStatus? parse(String? value) {
     switch (value?.toLowerCase()) {
       case 'present':
         return AttendanceStatus.present;
-      case 'late':
-        return AttendanceStatus.late;
       case 'absent':
         return AttendanceStatus.absent;
+      // Map any legacy database strings cleanly onto the two supported statuses.
+      case 'late':
+        return AttendanceStatus.present;
       case 'partial':
-        return AttendanceStatus.partial;
+        return AttendanceStatus.absent;
       default:
         return null;
     }
@@ -65,18 +64,7 @@ enum AttendanceStatus {
 
   String get value => name;
 
-  String get shortLabel {
-    switch (this) {
-      case AttendanceStatus.present:
-        return 'P';
-      case AttendanceStatus.late:
-        return 'L';
-      case AttendanceStatus.absent:
-        return 'A';
-      case AttendanceStatus.partial:
-        return 'E';
-    }
-  }
+  String get shortLabel => this == AttendanceStatus.present ? 'P' : 'A';
 }
 
 enum DeviceStatus {
@@ -122,6 +110,9 @@ enum DevicePresenceState {
         return DevicePresenceState.offline;
     }
   }
+
+  bool get isInsideRoom => this == DevicePresenceState.detected;
+  bool get isOutsideOrUnknown => this != DevicePresenceState.detected;
 
   String get value => name;
 }
@@ -332,6 +323,8 @@ class Building {
     required this.latitude,
     required this.longitude,
     this.geofenceRadiusM = 120,
+    this.address = '',
+    this.placeId = '',
   });
 
   final String id;
@@ -340,6 +333,8 @@ class Building {
   final double latitude;
   final double longitude;
   final double geofenceRadiusM;
+  final String address;
+  final String placeId;
 
   factory Building.fromJson(Map<String, dynamic> json) => Building(
     id: _str(json['id']),
@@ -348,6 +343,69 @@ class Building {
     latitude: _double(json['latitude']),
     longitude: _double(json['longitude']),
     geofenceRadiusM: _double(json['geofence_radius_m'], 120),
+    address: _str(json['address']),
+    placeId: _str(json['place_id']),
+  );
+}
+
+class PlaceSearchResult {
+  const PlaceSearchResult({
+    required this.name,
+    required this.address,
+    required this.placeId,
+    required this.latitude,
+    required this.longitude,
+  });
+
+  final String name;
+  final String address;
+  final String placeId;
+  final double latitude;
+  final double longitude;
+
+  factory PlaceSearchResult.fromJson(Map<String, dynamic> json) =>
+      PlaceSearchResult(
+        name: _str(json['name']),
+        address: _str(json['address']),
+        placeId: _str(json['place_id']),
+        latitude: _double(json['latitude']),
+        longitude: _double(json['longitude']),
+      );
+}
+
+class FloorCorridor {
+  const FloorCorridor({
+    required this.id,
+    required this.label,
+    required this.x,
+    required this.y,
+    required this.width,
+    required this.length,
+  });
+
+  final String id;
+  final String label;
+  final double x;
+  final double y;
+  final double width;
+  final double length;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'label': label,
+    'x': x,
+    'y': y,
+    'width': width,
+    'length': length,
+  };
+
+  factory FloorCorridor.fromJson(Map<String, dynamic> json) => FloorCorridor(
+    id: _str(json['id']),
+    label: _str(json['label'], 'Corridor'),
+    x: _double(json['x']),
+    y: _double(json['y']),
+    width: _double(json['width'], 10),
+    length: _double(json['length'], 3),
   );
 }
 
@@ -360,6 +418,7 @@ class Floor {
     this.widthM = 40,
     this.lengthM = 30,
     this.elevationM = 0,
+    this.corridors = const [],
   });
 
   final String id;
@@ -369,6 +428,7 @@ class Floor {
   final double widthM;
   final double lengthM;
   final double elevationM;
+  final List<FloorCorridor> corridors;
 
   factory Floor.fromJson(Map<String, dynamic> json) => Floor(
     id: _str(json['id']),
@@ -378,6 +438,9 @@ class Floor {
     widthM: _double(json['width_m'], 40),
     lengthM: _double(json['length_m'], 30),
     elevationM: _double(json['elevation_m'], 0),
+    corridors: (json['corridors'] as List? ?? const [])
+        .map((c) => FloorCorridor.fromJson(_map(c)))
+        .toList(),
   );
 }
 
@@ -414,7 +477,6 @@ class Room {
     this.boundaryPoints = const [],
     this.positioningMode = 'auto',
     this.minConfidenceScore = 0.65,
-    this.lateAfterMinutes = 10,
     this.attendanceThreshold = 75,
     this.isActive = true,
   });
@@ -438,9 +500,11 @@ class Room {
   final List<RoomPoint> boundaryPoints;
   final String positioningMode;
   final double minConfidenceScore;
-  final int lateAfterMinutes;
   final int attendanceThreshold;
   final bool isActive;
+
+  String get displayLabel =>
+      code.toLowerCase().startsWith('room') ? code : 'Room $code';
 
   List<RoomPoint> effectivePolygon() {
     if (boundaryType == RoomBoundaryType.polygon &&
@@ -483,7 +547,6 @@ class Room {
     List<RoomPoint>? boundaryPoints,
     String? positioningMode,
     double? minConfidenceScore,
-    int? lateAfterMinutes,
     int? attendanceThreshold,
   }) {
     return Room(
@@ -506,7 +569,6 @@ class Room {
       boundaryPoints: boundaryPoints ?? this.boundaryPoints,
       positioningMode: positioningMode ?? this.positioningMode,
       minConfidenceScore: minConfidenceScore ?? this.minConfidenceScore,
-      lateAfterMinutes: lateAfterMinutes ?? this.lateAfterMinutes,
       attendanceThreshold: attendanceThreshold ?? this.attendanceThreshold,
       isActive: isActive,
     );
@@ -538,7 +600,6 @@ class Room {
           .toList(),
       positioningMode: _str(json['positioning_mode'], 'auto'),
       minConfidenceScore: _double(json['min_confidence_score'], 0.65),
-      lateAfterMinutes: _int(json['late_after_minutes'], 10),
       attendanceThreshold: _int(json['attendance_threshold'], 75),
       isActive: _bool(json['is_active'], true),
     );
@@ -873,9 +934,7 @@ class ClassSession {
     this.roomCode = '',
     this.courseCode = '',
     this.courseTitle = '',
-    this.lateAfterMinutes = 10,
     this.presentCount = 0,
-    this.lateCount = 0,
     this.absentCount = 0,
     this.enrolledCount = 0,
   });
@@ -893,9 +952,7 @@ class ClassSession {
   final String roomCode;
   final String courseCode;
   final String courseTitle;
-  final int lateAfterMinutes;
   final int presentCount;
-  final int lateCount;
   final int absentCount;
   final int enrolledCount;
 
@@ -917,9 +974,7 @@ class ClassSession {
       roomCode: _str(course['room']),
       courseCode: _str(course['code']),
       courseTitle: _str(course['title']),
-      lateAfterMinutes: _int(json['late_after_minutes'], 10),
       presentCount: _int(json['present_count']),
-      lateCount: _int(json['late_count']),
       absentCount: _int(json['absent_count']),
       enrolledCount: _int(json['enrolled_count']),
     );
@@ -1017,25 +1072,26 @@ class LiveRoster {
     required this.session,
     required this.entries,
     required this.presentCount,
-    required this.lateCount,
     required this.absentCount,
     this.detectedCount = 0,
     this.uncertainCount = 0,
     this.undetectedCount = 0,
     this.offlineCount = 0,
+    this.lastUpdatedAt,
   });
 
   final ClassSession session;
   final List<RosterEntry> entries;
   final int presentCount;
-  final int lateCount;
   final int absentCount;
   final int detectedCount;
   final int uncertainCount;
   final int undetectedCount;
   final int offlineCount;
+  final DateTime? lastUpdatedAt;
 
-  int get markedCount => presentCount + lateCount;
+  int get insideCount => detectedCount;
+  int get outsideOrUnknownCount => uncertainCount + undetectedCount + offlineCount;
 
   factory LiveRoster.fromJson(Map<String, dynamic> json) {
     final session = _map(json['session']);
@@ -1046,12 +1102,12 @@ class LiveRoster {
       session: ClassSession.fromJson(session),
       entries: entries,
       presentCount: _int(json['present_count']),
-      lateCount: _int(json['late_count']),
       absentCount: _int(json['absent_count']),
       detectedCount: _int(json['detected_count']),
       uncertainCount: _int(json['uncertain_count']),
       undetectedCount: _int(json['undetected_count']),
       offlineCount: _int(json['offline_count']),
+      lastUpdatedAt: DateTime.now(),
     );
   }
 }
@@ -1084,7 +1140,6 @@ class SheetRow {
     required this.name,
     required this.statuses,
     required this.presentCount,
-    required this.lateCount,
     required this.absentCount,
     required this.percentage,
     required this.atRisk,
@@ -1095,10 +1150,11 @@ class SheetRow {
   final String name;
   final Map<String, AttendanceStatus?> statuses;
   final int presentCount;
-  final int lateCount;
   final int absentCount;
   final double percentage;
   final bool atRisk;
+
+  int get totalSessions => presentCount + absentCount;
 
   factory SheetRow.fromJson(Map<String, dynamic> json) {
     final rawStatuses = _map(json['statuses']);
@@ -1112,7 +1168,6 @@ class SheetRow {
       name: _str(json['full_name']),
       statuses: statuses,
       presentCount: _int(json['present_count']),
-      lateCount: _int(json['late_count']),
       absentCount: _int(json['absent_count']),
       percentage: _double(json['percentage']),
       atRisk: json['at_risk'] == true,
@@ -1310,7 +1365,7 @@ class PresentResult {
 
   factory PresentResult.fromJson(Map<String, dynamic> json) => PresentResult(
     status:
-        AttendanceStatus.parse(_str(json['status'])) ?? AttendanceStatus.partial,
+        AttendanceStatus.parse(_str(json['status'])) ?? AttendanceStatus.absent,
     message: _str(json['message']),
     presenceState: DevicePresenceState.parse(_str(json['presence_state'])),
     confidenceScore: _double(json['confidence_score']),
@@ -1448,7 +1503,6 @@ class DeviceRequest {
 class IndoorLocationConfig {
   const IndoorLocationConfig({
     this.attendanceThreshold = 75,
-    this.lateAfterMinutes = 10,
     this.offlineGraceSeconds = 300,
     this.preferredMode = 'auto',
     this.minConfidenceScore = 0.65,
@@ -1458,7 +1512,6 @@ class IndoorLocationConfig {
   });
 
   final int attendanceThreshold;
-  final int lateAfterMinutes;
   final int offlineGraceSeconds;
   final String preferredMode;
   final double minConfidenceScore;
@@ -1466,10 +1519,12 @@ class IndoorLocationConfig {
   final bool requireBuildingGeofence;
   final bool allowUncertainForReview;
 
+  String get calculationRuleText =>
+      'Score = (Present ÷ Total Sessions) × 100% · Target ≥ $attendanceThreshold%';
+
   factory IndoorLocationConfig.fromJson(Map<String, dynamic> json) =>
       IndoorLocationConfig(
         attendanceThreshold: _int(json['attendance_threshold'], 75),
-        lateAfterMinutes: _int(json['late_after_minutes'], 10),
         offlineGraceSeconds: _int(json['offline_grace_seconds'], 300),
         preferredMode: _str(json['preferred_mode'], 'auto'),
         minConfidenceScore: _double(json['min_confidence_score'], 0.65),
@@ -1518,7 +1573,6 @@ class CourseAttendanceSummary {
     required this.course,
     required this.totalSessions,
     required this.presentCount,
-    required this.lateCount,
     required this.absentCount,
     required this.percentage,
     required this.threshold,
@@ -1528,20 +1582,18 @@ class CourseAttendanceSummary {
   final Course course;
   final int totalSessions;
   final int presentCount;
-  final int lateCount;
   final int absentCount;
   final double percentage;
   final int threshold;
   final List<StudentSessionStatus> sessions;
 
-  bool get atRisk => percentage < threshold;
+  bool get atRisk => totalSessions > 0 && percentage < threshold;
 
   factory CourseAttendanceSummary.fromJson(Map<String, dynamic> json) {
     return CourseAttendanceSummary(
       course: Course.fromJson(_map(json['course'])),
       totalSessions: _int(json['total_sessions']),
       presentCount: _int(json['present_count']),
-      lateCount: _int(json['late_count']),
       absentCount: _int(json['absent_count']),
       percentage: _double(json['percentage']),
       threshold: _int(json['threshold'], 75),
@@ -1592,9 +1644,7 @@ extension SessionCopy on ClassSession {
     roomCode: roomCode,
     courseCode: courseCode,
     courseTitle: courseTitle,
-    lateAfterMinutes: lateAfterMinutes,
     presentCount: presentCount,
-    lateCount: lateCount,
     absentCount: absentCount,
     enrolledCount: enrolledCount,
   );

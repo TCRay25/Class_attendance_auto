@@ -7,6 +7,7 @@ import '../../models/domain.dart';
 import '../../services/app_state.dart';
 import '../common/widgets.dart';
 import 'admin_floor_plan_screen.dart';
+import 'admin_map_picker_screen.dart';
 
 class AdminRoomsScreen extends StatefulWidget {
   const AdminRoomsScreen({super.key});
@@ -96,82 +97,116 @@ class _AdminRoomsScreenState extends State<AdminRoomsScreen> {
     await _load();
   }
 
+  Future<void> _openGoogleMapsForBuilding(Building building) async {
+    final picked = await Navigator.of(context).push<PickedBuildingLocation>(
+      MaterialPageRoute(
+        builder: (_) => AdminMapPickerScreen(
+          initialLatitude: building.latitude,
+          initialLongitude: building.longitude,
+          initialRadiusM: building.geofenceRadiusM,
+          initialAddress: building.address,
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    try {
+      final saved = await context.read<AppState>().repository.saveBuilding(
+        id: building.id,
+        name: building.name,
+        code: building.code,
+        latitude: picked.latitude,
+        longitude: picked.longitude,
+        geofenceRadiusM: picked.geofenceRadiusM,
+        address: picked.address,
+        placeId: picked.placeId,
+      );
+      _selectedBuilding = saved;
+      await _load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Updated campus location for ${saved.code}.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) await showError(context, error);
+    }
+  }
+
   Future<void> _editBuilding([Building? existing]) async {
     final nameCtrl = TextEditingController(text: existing?.name ?? '');
     final codeCtrl = TextEditingController(text: existing?.code ?? '');
-    final latCtrl = TextEditingController(
-      text: (existing?.latitude ?? 23.0183).toString(),
-    );
-    final lonCtrl = TextEditingController(
-      text: (existing?.longitude ?? 89.8324).toString(),
-    );
-    final radCtrl = TextEditingController(
-      text: (existing?.geofenceRadiusM ?? 120).toString(),
-    );
+    var lat = existing?.latitude ?? 23.0183;
+    var lon = existing?.longitude ?? 89.8324;
+    var rad = existing?.geofenceRadiusM ?? 120.0;
+    var addr = existing?.address ?? '';
+    var placeId = existing?.placeId ?? '';
+
     final ok = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(existing == null ? 'New Building' : 'Edit Building'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: codeCtrl,
-                decoration: const InputDecoration(labelText: 'Building Code'),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(labelText: 'Building Name'),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: latCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Latitude'),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: lonCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Longitude'),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: radCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Geofence Radius (m)',
+      builder: (context) => StatefulBuilder(
+        builder: (context, setInner) => AlertDialog(
+          title: Text(existing == null ? 'New Building' : 'Edit Building'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: codeCtrl,
+                  decoration: const InputDecoration(labelText: 'Building Code'),
                 ),
-              ),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: () async {
-                  final pos = context.read<AppState>().indoorPositioning;
-                  await pos.requestPermissions();
-                  final probe = await pos.captureProbe();
-                  if (probe.latitude != null && probe.longitude != null) {
-                    latCtrl.text = probe.latitude!.toStringAsFixed(6);
-                    lonCtrl.text = probe.longitude!.toStringAsFixed(6);
-                  }
-                },
-                icon: const Icon(Icons.my_location_rounded, size: 16),
-                label: const Text('Use Device Location'),
-              ),
-            ],
+                const SizedBox(height: 8),
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: 'Building Name'),
+                ),
+                const SizedBox(height: 12),
+                InfoBanner(
+                  message:
+                      'Location: ${lat.toStringAsFixed(5)}, ${lon.toStringAsFixed(5)}'
+                      '${addr.isEmpty ? '' : '\n$addr'}',
+                  icon: Icons.place_outlined,
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final picked = await Navigator.of(context)
+                        .push<PickedBuildingLocation>(
+                          MaterialPageRoute(
+                            builder: (_) => AdminMapPickerScreen(
+                              initialLatitude: lat,
+                              initialLongitude: lon,
+                              initialRadiusM: rad,
+                              initialAddress: addr,
+                            ),
+                          ),
+                        );
+                    if (picked != null) {
+                      setInner(() {
+                        lat = picked.latitude;
+                        lon = picked.longitude;
+                        rad = picked.geofenceRadiusM;
+                        addr = picked.address;
+                        placeId = picked.placeId;
+                      });
+                    }
+                  },
+                  icon: const Icon(Icons.map_outlined, size: 18),
+                  label: const Text('Pick on Google Maps'),
+                ),
+              ],
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Save'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Save'),
-          ),
-        ],
       ),
     );
     if (ok != true || !mounted) return;
@@ -180,9 +215,11 @@ class _AdminRoomsScreenState extends State<AdminRoomsScreen> {
         id: existing?.id,
         name: nameCtrl.text,
         code: codeCtrl.text,
-        latitude: double.tryParse(latCtrl.text) ?? 23.0183,
-        longitude: double.tryParse(lonCtrl.text) ?? 89.8324,
-        geofenceRadiusM: double.tryParse(radCtrl.text) ?? 120,
+        latitude: lat,
+        longitude: lon,
+        geofenceRadiusM: rad,
+        address: addr,
+        placeId: placeId,
       );
       _selectedBuilding = saved;
       await _load();
@@ -279,6 +316,7 @@ class _AdminRoomsScreenState extends State<AdminRoomsScreen> {
         widthM: double.tryParse(widthCtrl.text) ?? 40,
         lengthM: double.tryParse(lengthCtrl.text) ?? 30,
         elevationM: double.tryParse(elevCtrl.text) ?? 0,
+        corridors: existing?.corridors ?? const [],
       );
       _selectedFloor = saved;
       await _load();
@@ -294,12 +332,6 @@ class _AdminRoomsScreenState extends State<AdminRoomsScreen> {
 
     final codeCtrl = TextEditingController(text: existing?.code ?? '');
     final nameCtrl = TextEditingController(text: existing?.name ?? '');
-    final latCtrl = TextEditingController(
-      text: (existing?.centerLat ?? building.latitude).toString(),
-    );
-    final lonCtrl = TextEditingController(
-      text: (existing?.centerLon ?? building.longitude).toString(),
-    );
     final widthCtrl = TextEditingController(
       text: (existing?.widthM ?? 8).toString(),
     );
@@ -309,8 +341,12 @@ class _AdminRoomsScreenState extends State<AdminRoomsScreen> {
     final heightCtrl = TextEditingController(
       text: (existing?.heightM ?? 3.2).toString(),
     );
-    final lateCtrl = TextEditingController(
-      text: (existing?.lateAfterMinutes ?? 10).toString(),
+    final xCtrl = TextEditingController(
+      text: (existing?.originXM ?? ((_rooms.length * 10) % 24 + 2).toDouble())
+          .toString(),
+    );
+    final yCtrl = TextEditingController(
+      text: (existing?.originYM ?? 2).toString(),
     );
     final thresholdCtrl = TextEditingController(
       text: (existing?.attendanceThreshold ?? 75).toString(),
@@ -321,14 +357,18 @@ class _AdminRoomsScreenState extends State<AdminRoomsScreen> {
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setInner) => AlertDialog(
-          title: Text(existing == null ? 'New Room' : 'Edit Room ${existing.code}'),
+          title: Text(
+            existing == null ? 'New Room' : 'Edit ${existing.displayLabel}',
+          ),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 TextField(
                   controller: codeCtrl,
-                  decoration: const InputDecoration(labelText: 'Room Code (e.g. 301)'),
+                  decoration: const InputDecoration(
+                    labelText: 'Room Number (e.g. 301)',
+                  ),
                 ),
                 const SizedBox(height: 8),
                 TextField(
@@ -340,21 +380,17 @@ class _AdminRoomsScreenState extends State<AdminRoomsScreen> {
                   children: [
                     Expanded(
                       child: TextField(
-                        controller: latCtrl,
+                        controller: xCtrl,
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Center Lat',
-                        ),
+                        decoration: const InputDecoration(labelText: 'X (m)'),
                       ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: TextField(
-                        controller: lonCtrl,
+                        controller: yCtrl,
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Center Lon',
-                        ),
+                        decoration: const InputDecoration(labelText: 'Y (m)'),
                       ),
                     ),
                   ],
@@ -401,7 +437,10 @@ class _AdminRoomsScreenState extends State<AdminRoomsScreen> {
                   ),
                   items: const [
                     DropdownMenuItem(value: 'auto', child: Text('Auto')),
-                    DropdownMenuItem(value: 'wifi_rtt', child: Text('Wi-Fi RTT')),
+                    DropdownMenuItem(
+                      value: 'wifi_rtt',
+                      child: Text('Wi-Fi RTT'),
+                    ),
                     DropdownMenuItem(
                       value: 'wifi_fingerprint',
                       child: Text('Wi-Fi Fingerprint'),
@@ -416,28 +455,10 @@ class _AdminRoomsScreenState extends State<AdminRoomsScreen> {
                   },
                 ),
                 const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: lateCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Late (min)',
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextField(
-                        controller: thresholdCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Threshold %',
-                        ),
-                      ),
-                    ),
-                  ],
+                TextField(
+                  controller: thresholdCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Target %'),
                 ),
               ],
             ),
@@ -463,21 +484,49 @@ class _AdminRoomsScreenState extends State<AdminRoomsScreen> {
         floorId: floor.id,
         code: codeCtrl.text,
         name: nameCtrl.text,
-        centerLat: double.tryParse(latCtrl.text) ?? building.latitude,
-        centerLon: double.tryParse(lonCtrl.text) ?? building.longitude,
+        centerLat: existing?.centerLat ?? building.latitude,
+        centerLon: existing?.centerLon ?? building.longitude,
         widthM: double.tryParse(widthCtrl.text) ?? 8,
         lengthM: double.tryParse(lengthCtrl.text) ?? 10,
         heightM: double.tryParse(heightCtrl.text) ?? 3.2,
-        originXM: existing?.originXM ?? 2,
-        originYM: existing?.originYM ?? 2,
+        originXM: double.tryParse(xCtrl.text) ?? 2,
+        originYM: double.tryParse(yCtrl.text) ?? 2,
         rotationDeg: existing?.rotationDeg ?? 0,
         boundaryType: existing?.boundaryType ?? RoomBoundaryType.rectangle,
         boundaryPoints: existing?.boundaryPoints ?? const [],
         positioningMode: mode,
         minConfidenceScore: existing?.minConfidenceScore ?? 0.65,
-        lateAfterMinutes: int.tryParse(lateCtrl.text) ?? 10,
         attendanceThreshold: int.tryParse(thresholdCtrl.text) ?? 75,
       );
+      await _load();
+    } catch (error) {
+      if (mounted) await showError(context, error);
+    }
+  }
+
+  Future<void> _deleteRoom(Room room) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Remove ${room.displayLabel}?'),
+        content: const Text(
+          'This removes the room configuration and floor-plan shape.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await context.read<AppState>().repository.deleteRoom(room.id);
       await _load();
     } catch (error) {
       if (mounted) await showError(context, error);
@@ -511,7 +560,7 @@ class _AdminRoomsScreenState extends State<AdminRoomsScreen> {
         context: context,
         builder: (context) => StatefulBuilder(
           builder: (context, setInner) => AlertDialog(
-            title: Text('Assign Users · Room ${room.code}'),
+            title: Text('Assign Users · ${room.displayLabel}'),
             content: SizedBox(
               width: 340,
               height: 360,
@@ -579,7 +628,9 @@ class _AdminRoomsScreenState extends State<AdminRoomsScreen> {
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Updated assignments for Room ${room.code}.')),
+        SnackBar(
+          content: Text('Updated assignments for ${room.displayLabel}.'),
+        ),
       );
     } catch (error) {
       if (mounted) await showError(context, error);
@@ -617,7 +668,7 @@ class _AdminRoomsScreenState extends State<AdminRoomsScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Captured ${probe.wifiSamples.length} Wi-Fi AP signals for Room ${room.code}.',
+            'Captured ${probe.wifiSamples.length} Wi-Fi AP signals for ${room.displayLabel}.',
           ),
         ),
       );
@@ -649,7 +700,16 @@ class _AdminRoomsScreenState extends State<AdminRoomsScreen> {
                     InfoBanner(
                       message: _error!,
                       icon: Icons.error_outline_rounded,
-                      color: Colors.red,
+                      color: AppColors.absent,
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (_selectedBuilding != null) ...[
+                    FilledButton.icon(
+                      onPressed: () =>
+                          _openGoogleMapsForBuilding(_selectedBuilding!),
+                      icon: const Icon(Icons.map_rounded),
+                      label: Text(L10n.t('set_campus_location', language)),
                     ),
                     const SizedBox(height: 12),
                   ],
@@ -671,8 +731,7 @@ class _AdminRoomsScreenState extends State<AdminRoomsScreen> {
                               return ListTile(
                                 dense: true,
                                 selected: selected,
-                                selectedTileColor:
-                                    AppColors.primarySoft.withValues(alpha: 0.6),
+                                selectedTileColor: AppColors.primarySoft,
                                 leading: const Icon(Icons.apartment_rounded),
                                 title: Text(
                                   '${b.code} · ${b.name}',
@@ -681,7 +740,10 @@ class _AdminRoomsScreenState extends State<AdminRoomsScreen> {
                                   ),
                                 ),
                                 subtitle: Text(
-                                  '${b.latitude.toStringAsFixed(4)}, ${b.longitude.toStringAsFixed(4)} · ${b.geofenceRadiusM.toStringAsFixed(0)}m radius',
+                                  [
+                                    if (b.address.isNotEmpty) b.address,
+                                    '${b.latitude.toStringAsFixed(4)}, ${b.longitude.toStringAsFixed(4)} · ${b.geofenceRadiusM.toStringAsFixed(0)}m',
+                                  ].join(' · '),
                                   style: const TextStyle(fontSize: 11),
                                 ),
                                 trailing: IconButton(
@@ -791,45 +853,44 @@ class _AdminRoomsScreenState extends State<AdminRoomsScreen> {
                         (room) => Padding(
                           padding: const EdgeInsets.only(bottom: 10),
                           child: SectionCard(
-                            title: 'Room ${room.code} · ${room.name}',
+                            title: '${room.displayLabel} · ${room.name}',
                             subtitle:
-                                '${room.widthM}m × ${room.lengthM}m × ${room.heightM}m · Mode: ${room.positioningMode}',
-                            trailing: IconButton(
-                              icon: const Icon(Icons.edit_outlined),
-                              onPressed: () => _editRoom(room),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                                '${room.widthM}m × ${room.lengthM}m × ${room.heightM}m · Pos (${room.originXM.toStringAsFixed(1)}, ${room.originYM.toStringAsFixed(1)})',
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text(
-                                  'Center: ${room.centerLat.toStringAsFixed(5)}, ${room.centerLon.toStringAsFixed(5)} · Boundary: ${room.boundaryType.value}',
-                                  style: const TextStyle(
-                                    color: AppColors.muted,
-                                    fontSize: 12,
-                                  ),
+                                IconButton(
+                                  icon: const Icon(Icons.edit_outlined),
+                                  onPressed: () => _editRoom(room),
                                 ),
-                                const SizedBox(height: 10),
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 8,
-                                  children: [
-                                    OutlinedButton.icon(
-                                      onPressed: () => _assignUsers(room),
-                                      icon: const Icon(
-                                        Icons.group_add_outlined,
-                                        size: 16,
-                                      ),
-                                      label: const Text('Assign Users'),
-                                    ),
-                                    OutlinedButton.icon(
-                                      onPressed: () => _calibrateRoom(room),
-                                      icon: const Icon(
-                                        Icons.wifi_find_rounded,
-                                        size: 16,
-                                      ),
-                                      label: const Text('Calibrate Wi-Fi'),
-                                    ),
-                                  ],
+                                IconButton(
+                                  icon: const Icon(
+                                    Icons.delete_outline_rounded,
+                                    color: AppColors.absent,
+                                  ),
+                                  onPressed: () => _deleteRoom(room),
+                                ),
+                              ],
+                            ),
+                            child: Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                OutlinedButton.icon(
+                                  onPressed: () => _assignUsers(room),
+                                  icon: const Icon(
+                                    Icons.group_add_outlined,
+                                    size: 16,
+                                  ),
+                                  label: const Text('Assign Users'),
+                                ),
+                                OutlinedButton.icon(
+                                  onPressed: () => _calibrateRoom(room),
+                                  icon: const Icon(
+                                    Icons.wifi_find_rounded,
+                                    size: 16,
+                                  ),
+                                  label: const Text('Calibrate Wi-Fi'),
                                 ),
                               ],
                             ),

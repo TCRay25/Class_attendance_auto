@@ -25,36 +25,30 @@ class L10n {
     switch (status) {
       case AttendanceStatus.present:
         return t('present');
-      case AttendanceStatus.late:
-        return t('late');
       case AttendanceStatus.absent:
         return t('absent');
-      case AttendanceStatus.partial:
-        return t('partial');
     }
   }
 
   static String presence(DevicePresenceState state) {
     switch (state) {
       case DevicePresenceState.detected:
-        return t('detected_in_room');
+        return t('inside_room');
       case DevicePresenceState.uncertain:
-        return t('uncertain_location');
       case DevicePresenceState.undetected:
-        return t('undetected_outside');
       case DevicePresenceState.offline:
-        return t('offline_device');
+        return t('outside_unknown');
     }
   }
 
   static const Map<String, Map<AppLanguage, String>> _values = {
     'app_title': {
-      AppLanguage.en: 'GSTU Smart Attendance',
-      AppLanguage.bn: 'জিএসটিইউ স্মার্ট উপস্থিতি',
+      AppLanguage.en: 'Smart Attend',
+      AppLanguage.bn: 'স্মার্ট অ্যাটেন্ড',
     },
     'tagline': {
-      AppLanguage.en: 'Room-based indoor location attendance',
-      AppLanguage.bn: 'রুম-ভিত্তিক ইনডোর লোকেশন উপস্থিতি',
+      AppLanguage.en: 'Room-verified indoor attendance for modern campuses',
+      AppLanguage.bn: 'আধুনিক ক্যাম্পাসের জন্য রুম-ভিত্তিক ইনডোর উপস্থিতি',
     },
     'login': {AppLanguage.en: 'Sign in', AppLanguage.bn: 'সাইন ইন'},
     'logout': {AppLanguage.en: 'Sign out', AppLanguage.bn: 'সাইন আউট'},
@@ -63,8 +57,8 @@ class L10n {
       AppLanguage.bn: 'অ্যাকাউন্ট তৈরি করুন',
     },
     'identifier': {
-      AppLanguage.en: 'Student ID / Email',
-      AppLanguage.bn: 'শিক্ষার্থী আইডি / ইমেইল',
+      AppLanguage.en: 'University ID / Email',
+      AppLanguage.bn: 'আইডি / ইমেইল',
     },
     'password': {AppLanguage.en: 'Password', AppLanguage.bn: 'পাসওয়ার্ড'},
     'confirm_password': {
@@ -99,31 +93,30 @@ class L10n {
     },
     'attendance': {AppLanguage.en: 'Attendance', AppLanguage.bn: 'উপস্থিতি'},
     'attendance_percentage': {
-      AppLanguage.en: 'Attendance percentage',
-      AppLanguage.bn: 'উপস্থিতির শতাংশ',
+      AppLanguage.en: 'Attendance score',
+      AppLanguage.bn: 'উপস্থিতি স্কোর',
     },
     'check_in': {AppLanguage.en: 'Check in', AppLanguage.bn: 'উপস্থিতি দিন'},
     'check_in_now': {
-      AppLanguage.en: 'Detect Room Location',
-      AppLanguage.bn: 'রুমের অবস্থান যাচাই করুন',
+      AppLanguage.en: 'Verify Room Presence',
+      AppLanguage.bn: 'রুম অবস্থান যাচাই করুন',
     },
     'present': {AppLanguage.en: 'Present', AppLanguage.bn: 'উপস্থিত'},
-    'late': {AppLanguage.en: 'Late', AppLanguage.bn: 'দেরি'},
     'absent': {AppLanguage.en: 'Absent', AppLanguage.bn: 'অনুপস্থিত'},
-    'partial': {
-      AppLanguage.en: 'Excused / partial',
-      AppLanguage.bn: 'আংশিক / অনুমোদিত',
-    },
     'active_session': {
-      AppLanguage.en: 'Active session',
+      AppLanguage.en: 'Live Session',
       AppLanguage.bn: 'চলতি সেশন',
     },
     'no_active_session': {
       AppLanguage.en: 'No active attendance session',
       AppLanguage.bn: 'কোনো চলতি উপস্থিতি সেশন নেই',
     },
+    'take_attendance': {
+      AppLanguage.en: 'Take Attendance',
+      AppLanguage.bn: 'উপস্থিতি নিন',
+    },
     'start_session': {
-      AppLanguage.en: 'Start attendance',
+      AppLanguage.en: 'Start Attendance',
       AppLanguage.bn: 'উপস্থিতি শুরু করুন',
     },
     'close_session': {
@@ -131,12 +124,12 @@ class L10n {
       AppLanguage.bn: 'সেশন বন্ধ করুন',
     },
     'finalize_attendance': {
-      AppLanguage.en: 'Confirm & Finalize',
-      AppLanguage.bn: 'নিশ্চিত ও সংরক্ষণ করুন',
+      AppLanguage.en: 'Finalize Attendance',
+      AppLanguage.bn: 'উপস্থিতি সংরক্ষণ করুন',
     },
     'live_attendance': {
-      AppLanguage.en: 'Live room detection',
-      AppLanguage.bn: 'লাইভ রুম শনাক্তকরণ',
+      AppLanguage.en: 'Room Device Detection',
+      AppLanguage.bn: 'রুম ডিভাইস শনাক্তকরণ',
     },
     'roll_call': {AppLanguage.en: 'Roll call', AppLanguage.bn: 'রোল কল'},
     'manual_mark': {
@@ -151,7 +144,7 @@ class L10n {
       AppLanguage.bn: 'উপস্থিতি শিট',
     },
     'threshold': {AppLanguage.en: 'Threshold', AppLanguage.bn: 'থ্রেশহোল্ড'},
-    'at_risk': {AppLanguage.en: 'At risk', AppLanguage.bn: 'ঝুঁকিতে'},
+    'at_risk': {AppLanguage.en: 'Below target', AppLanguage.bn: 'ঝুঁকিতে'},
     'offline_queue': {
       AppLanguage.en: 'Offline queue',
       AppLanguage.bn: 'অফলাইন সারি',
@@ -171,7 +164,7 @@ class L10n {
       AppLanguage.bn: 'ডিভাইস অনুমোদন অপেক্ষমাণ',
     },
     'edit_profile': {
-      AppLanguage.en: 'Edit profile',
+      AppLanguage.en: 'Edit Profile',
       AppLanguage.bn: 'প্রোফাইল সম্পাদনা',
     },
     'language': {AppLanguage.en: 'Language', AppLanguage.bn: 'ভাষা'},
@@ -209,47 +202,43 @@ class L10n {
     },
     'audit_logs': {AppLanguage.en: 'Audit logs', AppLanguage.bn: 'নিরীক্ষা লগ'},
     'room_management': {
-      AppLanguage.en: 'Buildings & rooms',
-      AppLanguage.bn: 'ভবন ও রুম ব্যবস্থাপনা',
+      AppLanguage.en: 'Campus & Rooms',
+      AppLanguage.bn: 'ক্যাম্পাস ও রুম',
+    },
+    'set_campus_location': {
+      AppLanguage.en: 'Set Campus/Building Location',
+      AppLanguage.bn: 'ক্যাম্পাস/ভবন অবস্থান নির্ধারণ',
     },
     'floor_plan_editor': {
-      AppLanguage.en: 'Floor-plan editor',
+      AppLanguage.en: 'Floor-Plan Editor',
       AppLanguage.bn: 'ফ্লোর-প্ল্যান এডিটর',
     },
     'indoor_config': {
-      AppLanguage.en: 'Indoor location rules',
-      AppLanguage.bn: 'ইনডোর লোকেশন কনফিগ',
+      AppLanguage.en: 'Indoor & Attendance Rules',
+      AppLanguage.bn: 'ইনডোর ও উপস্থিতি নিয়ম',
     },
     'user_management': {
-      AppLanguage.en: 'Users & roles',
-      AppLanguage.bn: 'ব্যবহারকারী ব্যবস্থাপনা',
+      AppLanguage.en: 'Users & Roles',
+      AppLanguage.bn: 'ব্যবহারকারী ও ভূমিকা',
     },
-    'detected_in_room': {
-      AppLanguage.en: 'Detected',
-      AppLanguage.bn: 'শনাক্ত',
+    'inside_room': {
+      AppLanguage.en: 'Inside Room',
+      AppLanguage.bn: 'রুমের ভেতরে',
     },
-    'uncertain_location': {
-      AppLanguage.en: 'Uncertain',
-      AppLanguage.bn: 'অনিশ্চিত',
-    },
-    'undetected_outside': {
-      AppLanguage.en: 'Outside room',
-      AppLanguage.bn: 'বাইরে',
-    },
-    'offline_device': {
-      AppLanguage.en: 'Offline',
-      AppLanguage.bn: 'অফলাইন',
+    'outside_unknown': {
+      AppLanguage.en: 'Outside / Unknown',
+      AppLanguage.bn: 'বাইরে / অজানা',
     },
     'detecting_location': {
-      AppLanguage.en: 'Indoor location detection active…',
-      AppLanguage.bn: 'ইনডোর লোকেশন শনাক্তকরণ চলছে…',
+      AppLanguage.en: 'Room location detection active…',
+      AppLanguage.bn: 'রুম লোকেশন শনাক্তকরণ চলছে…',
     },
     'no_data': {
       AppLanguage.en: 'Nothing here yet',
       AppLanguage.bn: 'এখনো কিছু নেই',
     },
     'retry': {AppLanguage.en: 'Retry', AppLanguage.bn: 'আবার চেষ্টা করুন'},
-    'demo_mode': {AppLanguage.en: 'Demo mode', AppLanguage.bn: 'ডেমো মোড'},
+    'demo_mode': {AppLanguage.en: 'Demo workspace', AppLanguage.bn: 'ডেমো মোড'},
     'create_course': {
       AppLanguage.en: 'Create course',
       AppLanguage.bn: 'কোর্স তৈরি করুন',
@@ -267,11 +256,11 @@ class L10n {
     'loading': {AppLanguage.en: 'Loading…', AppLanguage.bn: 'লোড হচ্ছে…'},
     'profile': {AppLanguage.en: 'Profile', AppLanguage.bn: 'প্রোফাইল'},
     'manage': {AppLanguage.en: 'Manage', AppLanguage.bn: 'পরিচালনা'},
-    'sheets': {AppLanguage.en: 'Sheets', AppLanguage.bn: 'শিট'},
+    'sheets': {AppLanguage.en: 'Reports', AppLanguage.bn: 'রিপোর্ট'},
     'overview': {AppLanguage.en: 'Overview', AppLanguage.bn: 'সারসংক্ষেপ'},
     'quick_start_attendance': {
-      AppLanguage.en: 'Start Class Attendance',
-      AppLanguage.bn: 'ক্লাস উপস্থিতি চালু করুন',
+      AppLanguage.en: 'Take Attendance',
+      AppLanguage.bn: 'উপস্থিতি নিন',
     },
     'account_status': {
       AppLanguage.en: 'Account status',
@@ -279,15 +268,15 @@ class L10n {
     },
     'active_status': {AppLanguage.en: 'Active', AppLanguage.bn: 'সক্রিয়'},
     'admin_panel': {
-      AppLanguage.en: 'Admin Panel',
+      AppLanguage.en: 'Admin Workspace',
       AppLanguage.bn: 'অ্যাডমিন প্যানেল',
     },
     'teacher_panel': {
-      AppLanguage.en: 'Teacher Panel',
+      AppLanguage.en: 'Teacher Workspace',
       AppLanguage.bn: 'শিক্ষক প্যানেল',
     },
     'student_panel': {
-      AppLanguage.en: 'Student Panel',
+      AppLanguage.en: 'Student Workspace',
       AppLanguage.bn: 'শিক্ষার্থী প্যানেল',
     },
   };

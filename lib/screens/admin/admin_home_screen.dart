@@ -236,7 +236,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                 value: '${data.pendingUsers.length}',
                 label: L10n.t('pending_approvals', language),
                 icon: Icons.how_to_reg_outlined,
-                color: AppColors.late,
+                color: AppColors.unknown,
                 onTap: () => _push(const AdminApprovalsScreen()),
               ),
             ),
@@ -246,7 +246,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                 value: '$pendingDevices',
                 label: L10n.t('devices', language),
                 icon: Icons.phonelink_lock_outlined,
-                color: AppColors.partial,
+                color: AppColors.accent,
                 onTap: () => _push(const AdminDevicesScreen()),
               ),
             ),
@@ -386,7 +386,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
               const Divider(height: 1),
               _ActionTile(
                 icon: Icons.how_to_reg_outlined,
-                color: AppColors.late,
+                color: AppColors.unknown,
                 title: L10n.t('pending_approvals', language),
                 subtitle:
                     '${data.pendingUsers.length} student/teacher account(s) waiting',
@@ -412,7 +412,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
               const Divider(height: 1),
               _ActionTile(
                 icon: Icons.phonelink_lock_outlined,
-                color: AppColors.partial,
+                color: AppColors.accent,
                 title: L10n.t('devices', language),
                 subtitle: '$pendingDevices pending device change request(s)',
                 onTap: () => _push(const AdminDevicesScreen()),

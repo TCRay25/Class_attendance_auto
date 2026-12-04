@@ -52,6 +52,7 @@ abstract class AppRepository {
   });
   Future<List<ClassSession>> courseSessions(String courseId);
   Future<ClassSession> startSession(String courseId, {String? roomId});
+  Future<LiveRoster> roomPreviewRoster(String courseId, String roomId);
   Future<LiveRoster> liveRoster(String sessionId);
   Future<void> manualMark({
     required String sessionId,
@@ -67,7 +68,6 @@ abstract class AppRepository {
   Future<ClassSession> finalizeSession({
     required String sessionId,
     List<String>? confirmedStudentIds,
-    List<String> lateStudentIds = const [],
   });
   Future<ClassSession> closeSession(String sessionId);
   Future<AttendanceSheet> attendanceSheet(String courseId);
@@ -88,6 +88,10 @@ abstract class AppRepository {
   });
   Future<CourseAttendanceSummary> studentCourseSummary(String courseId);
 
+  // Google Places / Geocoding proxy (Admin)
+  Future<List<PlaceSearchResult>> searchPlaces(String query);
+  Future<String> reverseGeocode(double latitude, double longitude);
+
   // Room, building, floor & indoor positioning management (Admin)
   Future<IndoorLocationConfig> indoorConfig();
   Future<IndoorLocationConfig> updateIndoorConfig(IndoorLocationConfig config);
@@ -100,6 +104,8 @@ abstract class AppRepository {
     required double latitude,
     required double longitude,
     double geofenceRadiusM = 120,
+    String address = '',
+    String placeId = '',
   });
   Future<void> deleteBuilding(String id);
 
@@ -112,6 +118,7 @@ abstract class AppRepository {
     double widthM = 40,
     double lengthM = 30,
     double elevationM = 0,
+    List<FloorCorridor> corridors = const [],
   });
   Future<void> deleteFloor(String id);
 
@@ -134,7 +141,6 @@ abstract class AppRepository {
     List<RoomPoint> boundaryPoints = const [],
     String positioningMode = 'auto',
     double minConfidenceScore = 0.65,
-    int lateAfterMinutes = 10,
     int attendanceThreshold = 75,
   });
   Future<void> deleteRoom(String id);
